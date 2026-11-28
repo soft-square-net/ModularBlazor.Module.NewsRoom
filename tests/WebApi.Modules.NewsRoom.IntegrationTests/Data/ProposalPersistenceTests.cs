@@ -6,7 +6,9 @@ using NSubstitute;
 using soft.square.net.NewsRoom.Contracts;
 using soft.square.net.Organization.Contracts;
 using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate.Specifications;
 using soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
@@ -178,7 +180,8 @@ public sealed class ProposalPersistenceTests : IDisposable
             var envelope = new IntegrationEnvelope(Guid.NewGuid(), OrgEvents.UnitMoved, "acme", "unit", Now, "c", "organization",
                 JsonSerializer.SerializeToElement(new UnitMoved(News, Root, Root, Sport, PathOf(News), newPath, 2), IntegrationEnvelope.JsonOptions));
 
-            await new UnitMovedHandler(repository, NullLogger<UnitMovedHandler>.Instance).HandleAsync(envelope, Ct);
+            await new UnitMovedHandler(repository, new EfRepository<PostProject>(context), NullLogger<UnitMovedHandler>.Instance)
+                .HandleAsync(envelope, Ct);
             await context.SaveChangesAsync(Ct);
         }
 

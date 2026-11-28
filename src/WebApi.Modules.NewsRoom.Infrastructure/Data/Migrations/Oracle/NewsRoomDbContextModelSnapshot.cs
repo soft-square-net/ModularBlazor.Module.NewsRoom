@@ -86,6 +86,129 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                     b.ToTable("newsroom_integration_outbox", (string)null);
                 });
 
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.PostProject", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("ApprovalNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)");
+
+                    b.Property<int>("ApprovalNumber")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<DateTimeOffset>("ApprovedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("ApprovedBy")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("CategoryList")
+                        .IsRequired()
+                        .HasMaxLength(1300)
+                        .HasColumnType("NVARCHAR2(1300)");
+
+                    b.Property<int>("ContentCategoriesVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<int>("ContentStateVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("DraftBy")
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<string>("DraftError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)");
+
+                    b.Property<DateTimeOffset?>("DraftLeaseUntil")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<DateTimeOffset?>("DraftStartedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<int?>("PostId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("PostKind")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("PostPublicId")
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("ProposalAuthorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("NVARCHAR2(128)");
+
+                    b.Property<int>("ProposalId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<Guid>("ProposalUnitId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("ProposalUnitPath")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("RAW(16)");
+
+                    b.Property<string>("SectionPath")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("StateReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("NVARCHAR2(1000)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("NVARCHAR2(300)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProposalId");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "PostId");
+
+                    b.HasIndex("TenantId", "ProposalId");
+
+                    b.HasIndex("TenantId", "State");
+
+                    b.ToTable("newsroom_post_projects", (string)null);
+                });
+
             modelBuilder.Entity("soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate.Proposal", b =>
                 {
                     b.Property<int>("Id")
@@ -163,6 +286,15 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                     b.HasIndex("TenantId", "State");
 
                     b.ToTable("newsroom_proposals", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.PostProject", b =>
+                {
+                    b.HasOne("soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate.Proposal", null)
+                        .WithMany()
+                        .HasForeignKey("ProposalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 #pragma warning restore 612, 618
         }

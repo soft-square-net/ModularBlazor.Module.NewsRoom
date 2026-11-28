@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Ardalis.Specification;
 using Ardalis.Specification.EntityFrameworkCore;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -9,6 +10,8 @@ using soft.square.net.NewsRoom.Contracts;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.Specifications;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate.Specifications;
 using soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
@@ -24,6 +27,8 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.MigrationTests;
 /// <item>a proposal with long Arabic values is written, submitted and returned, and each event is in the outbox, longer
 /// than the 2000 characters of a default Oracle string;</item>
 /// <item>the list queries translate on the engine;</item>
+/// <item>an approval, its post projects and their events are one save; a project round-trips with its longest values, keeps
+/// its concurrency token, and every project query translates;</item>
 /// <item>every Down runs, and every Up again.</item>
 /// </list>
 /// Without Docker the database test is skipped.
@@ -126,12 +131,115 @@ public abstract class MigrationHarness
             (await context.Proposals.WithSpecification(new ProposalsInUnitTreeSpec($"/{units[0]:N}")).ToListAsync(Ct)).ShouldHaveSingleItem();
         }
 
+        await ProjectsAsync(connection, id, units, path, categories, note);
+
         await using (var context = Context(connection))
         {
             await context.GetService<IMigrator>().MigrateAsync(Migration.InitialDatabase, Ct);
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    private async Task ProjectsAsync(string connection, int proposalId, Guid[] units, string path, string[] categories, string note)
+    {
+        var kind = new string('k', PostProject.PostKindMaxLength);
+        var publicId = new string('p', PostProject.PostPublicIdMaxLength);
+        var error = new string('خ', PostProject.ErrorMaxLength);
+        var section = units[^1];
+        int before;
+        Guid first, second;
+
+        await using (var context = Context(connection))
+        {
+            var proposal = await context.Proposals.WithSpecification(new ProposalByIdSpec(proposalId)).SingleAsync(Ct);
+            proposal.Submit("author", 1, Now);
+            await context.SaveChangesAsync(Ct);
+            before = await context.Set<OutboxMessage>().CountAsync(Ct);
+        }
+        await using (var context = Context(connection))
+        {
+            var proposal = await context.Proposals.WithSpecification(new ProposalByIdSpec(proposalId)).SingleAsync(Ct);
+            proposal.Approve("desk", note, Now);
+            var one = PostProject.Approve(proposal, kind, section, path, categories, "desk", note, Now);
+            var two = PostProject.Approve(proposal, "post.news", section, path, ["politics"], "desk", null, Now.AddSeconds(1));
+            context.AddRange(one, two);
+            await context.SaveChangesAsync(Ct);
+            (first, second) = (one.Id, two.Id);
+        }
+        await using (var context = Context(connection))
+        {
+            // The decision, and for each project its creation and its assignment.
+            (await context.Set<OutboxMessage>().CountAsync(Ct)).ShouldBe(before + 5);
+            (await context.Proposals.AsNoTracking().SingleAsync(Ct)).State.ShouldBe(ProposalState.Approved);
+
+            var one = await context.Projects.WithSpecification(new ProjectByIdSpec(first)).SingleAsync(Ct);
+            one.AttachDraft(42, publicId, Now);
+            one.Report(ProjectState.NeedsModeration, 1, note, "elsa", Now);
+            var two = await context.Projects.WithSpecification(new ProjectByIdSpec(second)).SingleAsync(Ct);
+            two.BeginDraft("desk", Now, TimeSpan.FromSeconds(90), false);
+            two.DraftUnknown(error, release: false, Now);
+            await context.SaveChangesAsync(Ct);
+        }
+
+        await using (var stale = Context(connection))
+        await using (var context = Context(connection))
+        {
+            var old = await stale.Projects.WithSpecification(new ProjectByIdSpec(first)).SingleAsync(Ct);
+            var project = await context.Projects.WithSpecification(new ProjectByIdSpec(first)).SingleAsync(Ct);
+            project.Fix(kind, section, path, categories, "desk", null, Now);
+            await context.SaveChangesAsync(Ct);
+            var published = await context.Set<OutboxMessage>().CountAsync(Ct);
+
+            old.Kill("desk", "late", Now);
+            await Should.ThrowAsync<DbUpdateConcurrencyException>(() => stale.SaveChangesAsync(Ct));
+            (await context.Set<OutboxMessage>().CountAsync(Ct)).ShouldBe(published);
+        }
+
+        await using (var context = Context(connection))
+        {
+            var one = await context.Projects.AsNoTracking().SingleAsync(p => p.Id == first, Ct);
+            one.PostKind.ShouldBe(kind);
+            one.PostPublicId.ShouldBe(publicId);
+            one.Categories.ShouldBe(categories);
+            one.SectionPath.ShouldBe(path);
+            one.ProposalUnitPath.ShouldBe(path);
+            one.ApprovalNumber.ShouldBe(2);
+            one.State.ShouldBe(ProjectState.Approved);
+            one.CreatedAt.ShouldBe(Now);
+
+            var two = await context.Projects.AsNoTracking().SingleAsync(p => p.Id == second, Ct);
+            two.DraftError.ShouldBe(error);
+            two.DraftBy.ShouldBe("desk");
+            two.DraftStartedAt.ShouldBe(Now);
+            two.PostId.ShouldBeNull();
+            two.ApprovalNote.ShouldBeNull();
+
+            async Task<Guid[]> List(ISpecification<PostProject> spec) =>
+                [.. (await context.Projects.WithSpecification(spec).ToListAsync(Ct)).Select(p => p.Id)];
+
+            (await List(new ProjectsOfProposalSpec(proposalId))).ShouldBe([first, second]);
+            (await List(new ProjectsOfPostSpec(42))).ShouldBe([first]);
+            (await List(new ProjectsOfPostsSpec([7, 42]))).ShouldBe([first]);
+            (await List(new ProjectsInUnitTreeSpec($"/{units[0]:N}"))).Length.ShouldBe(2);
+            (await List(new ProjectsInUnitTreeSpec($"/{Guid.NewGuid():N}"))).ShouldBeEmpty();
+
+            // Newest first, and the count ignores the page.
+            var page = new ProjectListSpec(new ProjectFilter(), null, 1, 1);
+            (await List(page)).ShouldBe([second]);
+            (await new EfRepository<PostProject>(context).CountAsync(page, Ct)).ShouldBe(2);
+            var narrowed = new ProjectFilter(ProjectState.Approved, proposalId, 42, $"{units[2]:N}");
+            (await List(new ProjectListSpec(narrowed, null, 1, 10))).ShouldBe([first]);
+
+            var nobody = $"{Guid.NewGuid():N}";
+            async Task<int> Visible(string[] moderated, string[] followed, string user) =>
+                (await List(new ProjectListSpec(new ProjectFilter(), new ProjectVisibility(moderated, followed, user), 1, 10))).Length;
+            (await Visible([], [], "author")).ShouldBe(2);
+            (await Visible([], [], "stranger")).ShouldBe(0);
+            (await Visible([nobody, $"{units[1]:N}"], [], "stranger")).ShouldBe(2);
+            (await Visible([nobody], [nobody, $"{units[5]:N}"], "stranger")).ShouldBe(2);
+            (await Visible([nobody], [nobody], "stranger")).ShouldBe(0);
         }
     }
 

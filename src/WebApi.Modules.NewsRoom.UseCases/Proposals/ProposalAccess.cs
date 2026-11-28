@@ -18,12 +18,14 @@ public sealed class ProposalAccess(IAccessScopes access, IUnitLookup units, ILog
         access.HasPermissionAsync(permission, UnitScopes.For(unitPath), ct);
 
     /// <summary>
-    /// The author always sees their proposal. A moderator of its unit sees it once it has been submitted (a draft is only
-    /// its author's).
+    /// The author always sees their proposal. A moderator of its unit and the workflow see it once it has been submitted (a
+    /// draft is only its author's).
     /// </summary>
     public async Task<bool> CanSeeAsync(Proposal proposal, CancellationToken ct) =>
         UserId == proposal.AuthorId
-        || (proposal.State != ProposalState.Draft && await HasAsync(NewsRoomPermissions.Moderate, proposal.UnitPath, ct));
+        || (proposal.State != ProposalState.Draft
+            && (await HasAsync(NewsRoomPermissions.Moderate, proposal.UnitPath, ct)
+                || await HasAsync(NewsRoomPermissions.Workflow, proposal.UnitPath, ct)));
 
     /// <summary>Success, or Forbidden naming what the caller lacks on the unit.</summary>
     public async Task<Result> RequireAsync(string permission, Guid unitId, string unitPath, CancellationToken ct) =>

@@ -1,7 +1,7 @@
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
 
-/// <summary>An Organization unit as NewsRoom needs it: its path, for the scopes.</summary>
-public sealed record UnitInfo(Guid Id, string Path);
+/// <summary>An Organization unit as NewsRoom needs it: its path, for the scopes, and its type (a project's unit is a Section).</summary>
+public sealed record UnitInfo(Guid Id, string Path, string? TypeKey = null);
 
 /// <summary>
 /// The current tenant's Organization units, read from the deployment's directory (Organization's local read API, over

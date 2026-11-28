@@ -1,4 +1,5 @@
 using Carter;
+using Projects = soft.square.net.WebApi.Modules.NewsRoom.Web.Projects;
 using Proposals = soft.square.net.WebApi.Modules.NewsRoom.Web.Proposals;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Web;
@@ -24,5 +25,16 @@ public sealed class NewsRoomRoutes : ICarterModule
         Proposals.Submit.Map(proposals);
         Proposals.Return.Map(proposals);
         Proposals.Cancel.Map(proposals);
+        Proposals.Approve.Map(proposals);
+
+        var projects = app.MapGroup("/projects").WithTags("Projects").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Projects.List.Map(projects);
+        Projects.GetById.Map(projects);
+        Projects.GetProposal.Map(projects);
+        Projects.ReportState.Map(projects);
+        Projects.Fix.Map(projects);
+        Projects.Kill.Map(projects);
+        Projects.Draft.Map(projects);
     }
 }

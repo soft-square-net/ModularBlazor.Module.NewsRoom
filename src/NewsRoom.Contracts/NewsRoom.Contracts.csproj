@@ -3,7 +3,7 @@
   <!--
     NewsRoom.Contracts: the public contract of the NewsRoom module, shipped as the NuGet package
     soft.square.net.NewsRoom.Contracts.
-    - The newsroom.* integration event records (v1), with their type names (NewsRoomEventTypes).
+    - The newsroom.* integration event records (v1), with their type names (NewsRoomEventTypes), the project states and the work-item reference.
     Plain data and the BCL only (no platform package), so any module (Elsa, Content), client or service can reference it.
     A module copies it into its own output (a private dependency): no type of it is shared across load contexts. A
     subscriber may also copy the records instead of referencing the package.
@@ -15,7 +15,7 @@
     <PackageId>$(SoftSquarePrefix).NewsRoom.Contracts</PackageId>
     <VersionPrefix>1.0.0</VersionPrefix>
     <VersionSuffix>preview.1</VersionSuffix>
-    <Description>Contracts of the ModularBlazor NewsRoom module: newsroom.* integration events (v1).</Description>
+    <Description>Contracts of the ModularBlazor NewsRoom module: newsroom.* integration events (v1), post project states and work items.</Description>
     <RepositoryUrl>https://github.com/soft-square-net/ModularBlazor.Module.NewsRoom</RepositoryUrl>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
