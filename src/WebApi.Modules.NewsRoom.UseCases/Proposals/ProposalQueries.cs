@@ -13,10 +13,11 @@ public sealed record ListMyProposalsQuery(string? State = null, int Page = 1, in
 
 /// <summary>
 /// One page of the moderation queue, oldest first: the proposals (submitted ones unless another state is asked) of the
-/// units the caller moderates, optionally narrowed to a unit and the units below it.
+/// units the caller moderates, optionally narrowed to a unit and the units below it. With <c>RecentFirst</c> the last
+/// changed come first instead (a board's columns of decided proposals).
 /// </summary>
-public sealed record ListProposalQueueQuery(string? State = null, Guid? UnitId = null, int Page = 1, int PageSize = 20)
-    : IQuery<Result<ProposalPage>>;
+public sealed record ListProposalQueueQuery(string? State = null, Guid? UnitId = null, int Page = 1, int PageSize = 20,
+    bool RecentFirst = false) : IQuery<Result<ProposalPage>>;
 
 public sealed class GetProposalHandler(IReadRepository<Proposal> proposals, ProposalAccess access)
     : IQueryHandler<GetProposalQuery, Result<ProposalDto>>
@@ -60,7 +61,8 @@ public sealed class ListProposalQueueHandler(IReadRepository<Proposal> proposals
             return Result<ProposalPage>.Invalid(new ValidationError("state", "A draft is only its author's; the queue never lists drafts."));
 
         var allowed = await access.UnitIdsAsync(NewsRoomPermissions.Moderate, ct);
-        var spec = new ProposalQueueSpec(state, allowed, query.UnitId is { } unit ? UnitPaths.Id(unit) : null, query.Page, query.PageSize);
+        var spec = new ProposalQueueSpec(state, allowed, query.UnitId is { } unit ? UnitPaths.Id(unit) : null, query.Page, query.PageSize,
+            query.RecentFirst);
         var items = await proposals.ListAsync(spec, ct);
         var total = await proposals.CountAsync(spec, ct);
         return new ProposalPage([.. items.Select(ProposalSummaryDto.From)], query.Page, query.PageSize, total);

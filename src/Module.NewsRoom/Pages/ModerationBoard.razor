@@ -1,0 +1,122 @@
+@page "/newsroom/moderation-board"
+@using soft.square.net.ModularBlazor.Abstractions.Users
+@inherits NewsRoomPageBase
+@inject IUserNameService UserNames
+
+@*
+  The proposals of the units the caller moderates, in a column per state (never drafts), filtered by unit. It reads the
+  moderation queue's API once per column, so it shows exactly what the queue would. A card opens the proposal at the
+  moderator's address, where the decisions are made.
+*@
+
+<PageHeader Title="@L["Moderation board"]" />
+
+<div class="mud-container mud-container-maxwidth-false nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["The proposals of the units you moderate, by state."]</p>
+    <a class="nr-link" href="@ProposalPaths.Queue">@L["Moderation queue"]</a>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  <div class="nr-filters">
+    <div class="mud-input-control">
+      <label class="mud-input-label" for="nr-board-unit">@L["Unit"]</label>
+      <UnitSelect Id="nr-board-unit" Names="Names" Units="Access.Units(Perms.Moderate, Names.Units)" Value="_unit"
+                  ValueChanged="FilterAsync" Empty="@L["All my units"]" />
+    </div>
+  </div>
+
+  @if (_board.Columns.Count == 0)
+  {
+    @if (Busy)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@L["Loading…"]</p>
+    }
+  }
+  else
+  {
+    <Board TItem="ProposalSummaryDto" Label="@L["Moderation board"]" Columns="_board.Columns" StateText="state => L[state]"
+           ItemKey="p => p.Id" More="MoreAsync" L="L">
+      <Card Context="p">
+        <a class="nr-link nr-card-title" href="@ProposalPaths.InQueue(p.Id)"><bdi>@(p.Title ?? L["(no title)"])</bdi></a>
+        <dl class="nr-card-facts">
+          <dt>@L["Unit"]</dt>
+          <dd><bdi>@UnitName(p.UnitId)</bdi></dd>
+          <dt>@L["Author"]</dt>
+          <dd><bdi>@Person(p.AuthorId)</bdi></dd>
+          @if (p.SuggestedCategories.Count > 0 && Names.Categories.Count > 0)
+          {
+            <dt>@L["Suggested categories"]</dt>
+            <dd><bdi>@CategoryNames(p.SuggestedCategories)</bdi></dd>
+          }
+          @if (p.State == "Submitted")
+          {
+            <dt>@L["Submitted at"]</dt>
+            <dd><bdi dir="ltr">@When(p.SubmittedAt)</bdi></dd>
+          }
+          else
+          {
+            <dt>@L["Updated"]</dt>
+            <dd><bdi dir="ltr">@When(p.UpdatedAt)</bdi></dd>
+          }
+        </dl>
+        @if (p.DecisionNote is { Length: > 0 } note)
+        {
+          <p class="nr-card-note">@L["Moderator's note:"] <bdi>@note</bdi></p>
+        }
+      </Card>
+    </Board>
+  }
+</div>
+
+@code {
+  private readonly BoardData<ProposalSummaryDto> _board = new(Boards.Moderation, p => p.Id);
+  private readonly People _people = new();
+  private Guid? _unit;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Categories);
+      await LoadAsync();
+    });
+    await WatchBoardsAsync(Access.Boards(Names.Units));
+  }
+
+  private async Task LoadAsync()
+  {
+    var applied = await _board.LoadAsync(async (column, page) =>
+    {
+      var found = await Api.ListProposalQueueAsync(state: column.State, unitId: _unit, page: page, pageSize: Boards.PageSize,
+          recentFirst: column.RecentFirst);
+      return (found.Items.ToList(), found.Total);
+    });
+    if (applied)
+      _people.Set(await UserNames.ResolveAsync(_board.Columns.SelectMany(c => c.Items).Select(p => p.AuthorId)));
+  }
+
+  private string Person(string? userId) => _people.Of(userId, L["Unknown user"]);
+
+  private string UnitName(Guid id) => Names.KnowsUnit(id) ? Names.Unit(id) : L["Unknown unit"];
+
+  private string CategoryNames(IEnumerable<string> ids) =>
+      string.Join(Names.Arabic ? "، " : ", ", ids.Select(id => Names.PressOf(id) is null ? L["Unknown category"].Value : Names.Category(id)));
+
+  private Task FilterAsync(Guid? unit)
+  {
+    _unit = unit;
+    _board.Reset();
+    return RunAsync(LoadAsync);
+  }
+
+  private Task MoreAsync(string state)
+  {
+    _board.More(state);
+    return RunAsync(LoadAsync);
+  }
+
+  protected override Task OnBoardChangedAsync() => RunAsync(LoadAsync);
+}

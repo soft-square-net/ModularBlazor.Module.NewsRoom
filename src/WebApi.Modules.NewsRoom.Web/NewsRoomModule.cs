@@ -34,6 +34,7 @@ public sealed class NewsRoomModule : IRuntimeModule
             ["NewsRoom:StaleAttendanceHours"] = "12"
         },
         Permissions = NewsRoomPermissions.All,
+        WorkItemTypes = [ProjectWorkItem.Type],
         // Integration event patterns this module handles: the host binds the module's queue to them at install.
         Subscriptions =
         [

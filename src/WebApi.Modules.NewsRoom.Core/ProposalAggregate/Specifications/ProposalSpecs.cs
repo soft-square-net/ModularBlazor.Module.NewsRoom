@@ -32,12 +32,16 @@ public sealed class ProposalQueueSpec : Specification<Proposal>
     /// The units (32-digit ids) whose subtree is visible; null when the whole tenant is. An empty list matches nothing.
     /// </param>
     /// <param name="underUnitId">Only this unit and the units below it (32-digit id); null: no narrowing.</param>
-    public ProposalQueueSpec(ProposalState state, IReadOnlyList<string>? allowedUnitIds, string? underUnitId, int page, int pageSize)
+    /// <param name="recentFirst">The last changed first; otherwise the oldest proposal first.</param>
+    public ProposalQueueSpec(ProposalState state, IReadOnlyList<string>? allowedUnitIds, string? underUnitId, int page, int pageSize,
+        bool recentFirst = false)
     {
         Query.Where(p => p.State == state && p.State != ProposalState.Draft);
         if (allowedUnitIds is not null) Query.Where(UnderAnyOf(allowedUnitIds));
         if (underUnitId is not null) Query.Where(p => p.UnitPath.Contains(underUnitId));
-        Query.OrderBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking();
+        if (recentFirst) Query.OrderByDescending(p => p.UpdatedAt).ThenByDescending(p => p.Id);
+        else Query.OrderBy(p => p.Id);
+        Query.Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking();
     }
 
     /// <summary>

@@ -69,6 +69,8 @@ public sealed class Names(string language)
 
     public static string Short(string id) => id.Length <= 8 ? id : id[..8];
 
+    public bool KnowsUnit(Guid id) => _units.ContainsKey(id);
+
     public string Unit(Guid id) =>
         _units.TryGetValue(id, out var unit) ? Pick(unit.NameEn, unit.NameAr) ?? Short(id.ToString("N")) : Short(id.ToString("N"));
 

@@ -79,7 +79,8 @@ public sealed record ProjectVisibility(IReadOnlyList<string> ProposalUnits, IRea
 public sealed class ProjectListSpec : Specification<PostProject>
 {
     /// <param name="visible">Null: the caller may list every project.</param>
-    public ProjectListSpec(ProjectFilter filter, ProjectVisibility? visible, int page, int pageSize)
+    /// <param name="recentFirst">The last changed first; otherwise the newest project first.</param>
+    public ProjectListSpec(ProjectFilter filter, ProjectVisibility? visible, int page, int pageSize, bool recentFirst = false)
     {
         if (filter.State is { } state) Query.Where(p => p.State == state);
         if (filter.ProposalId is { } proposal) Query.Where(p => p.ProposalId == proposal);
@@ -87,7 +88,9 @@ public sealed class ProjectListSpec : Specification<PostProject>
         if (filter.UnderUnitId is { } unit) Query.Where(p => p.SectionPath.Contains(unit) || p.ProposalUnitPath.Contains(unit));
         if (visible is not null) Query.Where(VisibleTo(visible));
         // The ids are version 7 GUIDs, but engines order GUIDs differently, so the time orders first.
-        Query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking();
+        if (recentFirst) Query.OrderByDescending(p => p.UpdatedAt).ThenByDescending(p => p.Id);
+        else Query.OrderByDescending(p => p.CreatedAt).ThenByDescending(p => p.Id);
+        Query.Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking();
     }
 
     /// <summary>One OR of substring tests, which every engine translates (see the proposal queue).</summary>

@@ -4,12 +4,12 @@ English | [العربية](README.ar.md)
 
 NewsRoom is a runtime module of the [ModularBlazor](https://github.com/soft-square-net/ModularBlazor.Platform) platform:
 members propose stories, moderators of their organization unit decide on them, and an approved proposal becomes post
-projects. It is built on platform **1.0.0-preview.8**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
+projects. It is built on platform **1.0.0-preview.9**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
 **What is here now:** proposals, the moderator's decision, post projects up to publication, workflow bindings,
-routing rules, the workload read model, live topics, the API the workflow service uses, and the [client pages](#client).
-Boards and "My work" come later.
+routing rules, the workload read model, live topics, the API the workflow service uses, the [client pages](#client) with
+a moderation board and a project board, and what the platform's [My work](#my-work) needs to know about a project.
 
 ## Proposals
 
@@ -33,7 +33,7 @@ Draft ──submit──► Submitted ──► Approved    (moderator, final: o
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
 | `GET /proposals/mine?state=&page=&pageSize=` | `newsroom.propose` | The caller's proposals, newest first, with the moderator's note |
-| `GET /proposals/queue?state=&unitId=&page=&pageSize=` | `newsroom.moderate` | The queue of the units the caller moderates (default `Submitted`), oldest first |
+| `GET /proposals/queue?state=&unitId=&page=&pageSize=&recentFirst=` | `newsroom.moderate` | The queue of the units the caller moderates (default `Submitted`), oldest first; with `recentFirst=true`, last changed first |
 | `GET /proposals/{id}` | `newsroom.propose`, `newsroom.moderate` or `newsroom.workflow` | One proposal with its values |
 | `POST /proposals` `{ unitId, values, suggestedCategories }` | `newsroom.propose` | A new draft: 201 |
 | `PUT /proposals/{id}` `{ version, unitId, values, suggestedCategories }` | `newsroom.propose` | The author's edit |
@@ -141,7 +141,7 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
-| `GET /projects?state=&proposalId=&postId=&unitId=&page=&pageSize=` | any signed-in user | The projects the caller may see, newest first |
+| `GET /projects?state=&proposalId=&postId=&unitId=&page=&pageSize=&recentFirst=` | any signed-in user | The projects the caller may see, newest first; with `recentFirst=true`, last changed first |
 | `GET /projects/{id}` | any signed-in user who may see it | One project |
 | `GET /projects/{id}/proposal` | any signed-in user who may see it | The proposal it came from, with its values |
 | `POST /projects/{id}/state` `{ state, approvalNumber, reason }` | `newsroom.workflow` | The workflow's report |
@@ -283,7 +283,23 @@ values are not in the events. Delivery is at least once, in no promised order.
 | `newsroom.work-item-assigned.v1` | A project got its Section, or another one | the platform's `WorkItemAssigned` |
 | `newsroom.work-item-state-changed.v1` | A project's state changed (not at creation) | the platform's `WorkItemStateChanged` |
 
-A project's work item is `WorkItemRef("newsroom", "project", id)`, assigned to its Section.
+A project's work item is `WorkItemRef("newsroom", "project", id)`, assigned to its Section. Each of its work-item events
+carries the project's version as the item's `Sequence`.
+
+### My work
+
+The manifest tells the platform's **My work** about the type `project`:
+
+- its page is `newsroom/projects/{id}`;
+- its closed states are `Published` and `Killed`, the two a project never leaves. A `Scheduled` project stays open: it
+  can be unscheduled back to the desk, or sent back to the moderator.
+
+NewsRoom never deletes a project (a killed one stays, as a closed item), so it publishes no
+`newsroom.work-item-removed.v1`. Only a draft proposal can be deleted, and a draft has no project.
+
+A project is assigned to its Section, a unit. The platform's preview.9 lists unit items in nobody's My work; showing
+them to the unit's members is the platform's job and needs no change here. There is no backfill: My work lists a project
+from the first event it hears after both run.
 
 NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1`, `content.post-categories-changed.v1`,
 `content.content-deleted.v1`, `content.content-archived.v1`, `shifts.published/updated/cancelled/checked-in/checked-out/ended/section-moved.v1`,
@@ -301,9 +317,34 @@ menu shows the entries the caller's permissions allow, and a page offers only th
 | `/newsroom/queue` | **Moderation queue**, by state and unit |
 | `/newsroom/queue/{id}` | The same proposal page as its moderator reads it: the menu marks the queue, and the page links back there only. A link to `/newsroom/proposals/{id}` brings the moderator of someone else's proposal here |
 | `/newsroom/projects`, `/newsroom/projects/{id}` | **Post projects**: state, setup error, draft retry (or giving up on an unanswered request, after checking Content), correction, kill, the link to the post |
+| `/newsroom/moderation-board` | **Moderation board** (`newsroom.moderate`): see [Boards](#boards) |
+| `/newsroom/project-board` | **Project board**: see [Boards](#boards) |
 | `/newsroom/admin/bindings` | Workflow bindings (`newsroom.manage`) |
 | `/newsroom/admin/routing` | Routing rules (`newsroom.manage` tenant-wide) |
 | `/newsroom/admin/workload` | A unit's workload; reconcile (pruning is off unless ticked) |
+
+### Boards
+
+Both boards show one column per state, can be narrowed to a unit and the units below it, and reload when a unit's live
+board says something changed. They only read: a card links to the proposal's or the project's page, where the actions
+are, so a board gives no right of its own. Nothing is dragged.
+
+| Board | Columns | A card shows |
+| --- | --- | --- |
+| Moderation board | Submitted (oldest first), Returned, Approved, Cancelled (each last changed first). Drafts are only their author's: no column | title, unit, author, suggested categories, when it was submitted (or last changed), the moderator's note |
+| Project board | Approved, In production, Needs moderation, Ready for desk, Scheduled (each newest first), Published, Killed (last changed first) | title, Section, post kind, the proposal's author, who approved it, when it changed, the reason, setup and draft errors |
+
+Each column reads the same list API as the queue or the project list, with its state as the filter, so it holds exactly
+what that list would show the reader. It shows 20 cards at a time, with the state's total and **Show more**. Neither a
+proposal nor a project has a deadline, so no card shows one.
+
+The boards name people through the platform's `IUserNameService`, which names the tenant's members; anyone it does not
+name shows as "Unknown user", never as an id. A unit or category that cannot be named shows as unknown too (categories
+are left out when Content's list cannot be read).
+
+With the keyboard, Tab goes through the cards' links and each column's **Show more**; when the last page removes that
+button, the focus moves to the first new card. A live reload keeps the focus on a card that stays in its column. Columns
+scroll sideways when they do not fit, and stand one under another on a narrow screen.
 
 ### In the ContentDesigner studio
 
@@ -317,8 +358,8 @@ the caller may see, and holders of any of `newsroom.moderate`, `newsroom.project
 `newsroom.propose` get the pane. A studio layout saved before the pane existed does not show it: use the studio's **Reset
 layout** button.
 
-The queue, the projects, a proposal, a project and the workload reload when a unit's live board says something changed.
-The pages read names from Organization (units; people, as members of units the caller may read with `org.read`), Content
+The queue, the projects, the boards, a proposal, a project and the workload reload when a unit's live board says something
+changed. Apart from the boards' people (above), the pages read names from Organization (units; people, as members of units the caller may read with `org.read`), Content
 (categories, presses) and DynamicFields (post kinds and the proposal form). When one of these cannot be read, the page
 says so and shows ids, which can also be typed. Without a published `proposal.default` the form has only the title and
 the body: drafts can be saved, not submitted.
@@ -374,6 +415,9 @@ After an endpoint change, export the OpenAPI document again; the next build of t
 (`.github/workflows/packages.yml`).
 
 ## Installing
+
+The module needs a platform on **1.0.0-preview.9** or later (its WebApi, Blazor client and identity service), for the
+work-item types and user names: see the platform's "Upgrading a module to preview.9". It has no new migration.
 
 Zip the build output of `WebApi.Modules.NewsRoom.Web` (`bin/<Configuration>/net10.0`), upload it on the Host Modules
 page as a platform admin, activate it, and set `NewsRoom:ApiBaseUrl`. Then upload the client parts on the Client

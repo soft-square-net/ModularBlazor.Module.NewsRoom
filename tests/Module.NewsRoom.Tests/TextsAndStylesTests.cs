@@ -157,7 +157,7 @@ public partial class TextsAndStylesTests
         [
             "/newsroom", "/newsroom/proposals", "/newsroom/proposals/new", "/newsroom/proposals/{Id:int}", "/newsroom/queue",
             "/newsroom/queue/{Id:int}", "/newsroom/projects",
-            "/newsroom/projects/{Id:guid}", "/newsroom/admin/bindings", "/newsroom/admin/routing", "/newsroom/admin/workload",
+            "/newsroom/projects/{Id:guid}", "/newsroom/moderation-board", "/newsroom/project-board", "/newsroom/admin/bindings", "/newsroom/admin/routing", "/newsroom/admin/workload",
         ], ignoreOrder: true);
     }
 }

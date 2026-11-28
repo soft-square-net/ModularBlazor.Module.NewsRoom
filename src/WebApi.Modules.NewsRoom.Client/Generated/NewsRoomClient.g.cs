@@ -42,11 +42,11 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first.
+        /// The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first (recentFirst: last changed first).
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="NewsRoomApiException">A server side error occurred.</exception>
-        System.Threading.Tasks.Task<ProposalPage> ListProposalQueueAsync(string? state = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));
+        System.Threading.Tasks.Task<ProposalPage> ListProposalQueueAsync(string? state = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, bool? recentFirst = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
@@ -114,11 +114,11 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// The post projects the caller may see, filtered by state, proposal, post or unit.
+        /// The post projects the caller may see, filtered by state, proposal, post or unit (recentFirst: last changed first).
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="NewsRoomApiException">A server side error occurred.</exception>
-        System.Threading.Tasks.Task<ProjectPage> ListProjectsAsync(string? state = null, int? proposalId = null, int? postId = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));
+        System.Threading.Tasks.Task<ProjectPage> ListProjectsAsync(string? state = null, int? proposalId = null, int? postId = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, bool? recentFirst = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken));
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
@@ -420,11 +420,11 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first.
+        /// The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first (recentFirst: last changed first).
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="NewsRoomApiException">A server side error occurred.</exception>
-        public virtual async System.Threading.Tasks.Task<ProposalPage> ListProposalQueueAsync(string? state = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        public virtual async System.Threading.Tasks.Task<ProposalPage> ListProposalQueueAsync(string? state = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, bool? recentFirst = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
         {
             var client_ = _httpClient;
             var disposeClient_ = false;
@@ -455,6 +455,10 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
                     if (pageSize != null)
                     {
                         urlBuilder_.Append(System.Uri.EscapeDataString("pageSize")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(pageSize, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
+                    }
+                    if (recentFirst != null)
+                    {
+                        urlBuilder_.Append(System.Uri.EscapeDataString("recentFirst")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(recentFirst, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
                     }
                     urlBuilder_.Length--;
 
@@ -1188,11 +1192,11 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
 
         /// <param name="cancellationToken">A cancellation token that can be used by other objects or threads to receive notice of cancellation.</param>
         /// <summary>
-        /// The post projects the caller may see, filtered by state, proposal, post or unit.
+        /// The post projects the caller may see, filtered by state, proposal, post or unit (recentFirst: last changed first).
         /// </summary>
         /// <returns>OK</returns>
         /// <exception cref="NewsRoomApiException">A server side error occurred.</exception>
-        public virtual async System.Threading.Tasks.Task<ProjectPage> ListProjectsAsync(string? state = null, int? proposalId = null, int? postId = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
+        public virtual async System.Threading.Tasks.Task<ProjectPage> ListProjectsAsync(string? state = null, int? proposalId = null, int? postId = null, System.Guid? unitId = null, int? page = null, int? pageSize = null, bool? recentFirst = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken))
         {
             var client_ = _httpClient;
             var disposeClient_ = false;
@@ -1231,6 +1235,10 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
                     if (pageSize != null)
                     {
                         urlBuilder_.Append(System.Uri.EscapeDataString("pageSize")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(pageSize, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
+                    }
+                    if (recentFirst != null)
+                    {
+                        urlBuilder_.Append(System.Uri.EscapeDataString("recentFirst")).Append('=').Append(System.Uri.EscapeDataString(ConvertToString(recentFirst, System.Globalization.CultureInfo.InvariantCulture))).Append('&');
                     }
                     urlBuilder_.Length--;
 
