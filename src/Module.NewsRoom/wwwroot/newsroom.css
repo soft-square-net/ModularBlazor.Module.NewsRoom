@@ -83,3 +83,21 @@
 /* Native selects and their lists follow the theme, in light and in dark. */
 .nr-page select option,
 .nr-page select optgroup { background: var(--mud-palette-surface); color: var(--mud-palette-text-primary); }
+
+/* The pane in the ContentDesigner studio: narrow, and as tall as the dock gives it. */
+.nr-pane { height: 100%; overflow: auto; box-sizing: border-box; padding: 8px; font-size: 0.875rem; color: var(--mud-palette-text-primary); }
+.nr-pane p { margin-block: 0 8px; }
+/* A server's explanation may name a unit by its raw id: it wraps instead of widening the pane. */
+.nr-pane { overflow-wrap: break-word; }
+.nr-pane .nr-chip { flex-wrap: wrap; border-radius: 12px; column-gap: 6px; row-gap: 0; }
+.nr-pane .nr-alert > * { min-width: 0; }
+.nr-pane .nr-alert { padding-block: 6px; }
+.nr-pane-section { margin-block-start: 8px; }
+.nr-pane-title { margin-block: 0 6px; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--mud-palette-text-secondary); }
+.nr-pane-list { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-block: 0 8px; }
+.nr-pane-list dt { color: var(--mud-palette-text-secondary); }
+.nr-pane-list dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nr-pane-hint { font-size: 0.8125rem; }
+/* The host's panel root and MudDock's wrapper take the pane's height. */
+.mud-dock-blazor:has(> .mb-module-panel > .nr-pane),
+.mb-module-panel:has(> .nr-pane) { height: 100%; }

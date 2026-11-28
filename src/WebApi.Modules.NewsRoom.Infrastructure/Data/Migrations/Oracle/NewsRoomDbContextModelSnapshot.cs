@@ -190,6 +190,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("NVARCHAR2(1000)");
 
+                    b.Property<bool>("DraftKeyed")
+                        .HasColumnType("BOOLEAN");
+
                     b.Property<DateTimeOffset?>("DraftLeaseUntil")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 

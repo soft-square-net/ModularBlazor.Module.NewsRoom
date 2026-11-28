@@ -9,13 +9,16 @@ using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Posts;
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 
 /// <summary>
-/// Makes a project's draft post in Content, once. Content's create call takes no idempotency key, so:
+/// Makes a project's draft post in Content, once:
 /// <list type="number">
-/// <item>the request is claimed on the project and saved before Content is called, so two requests never run together;</item>
-/// <item>when an earlier request's outcome is unknown (a timeout, a lost answer, a crash), the caller's drafts are searched
-/// first for a post of the same kind, title and categories made since then, that no project has: it is taken over;</item>
+/// <item>the request is claimed on the project and saved before Content is called;</item>
+/// <item>it carries an idempotency key (<see cref="PostProject.DraftKey"/>), so when an earlier request's outcome is
+/// unknown (a timeout, a lost answer, a crash), asking again gets the post made first, if there is one;</item>
 /// <item>the claim is dropped only when Content certainly made nothing.</item>
 /// </list>
+/// A claim of unknown outcome made before requests had a key (<see cref="PostProject.DraftKeyed"/> false) is first looked
+/// for among the caller's drafts: a post of the same kind, title and categories made since then, that no project has, is
+/// taken over.
 /// </summary>
 public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepository<Proposal> proposals, IProjectSaves saves,
     IContentPosts content, IPostKinds kinds, IOptions<NewsRoomOptions> options, TimeProvider clock, ILogger<DraftPosts> log)
@@ -34,10 +37,10 @@ public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepositor
     {
         if (project.PostId is not null) return project;
         var since = project.DraftStartedAt;
-        bool lookFirst;
+        bool earlier;
         try
         {
-            lookFirst = project.BeginDraft(by, clock.GetUtcNow(), TimeSpan.FromSeconds(options.Value.DraftLeaseSeconds), abandonEarlier);
+            earlier = project.BeginDraft(by, clock.GetUtcNow(), TimeSpan.FromSeconds(options.Value.DraftLeaseSeconds), abandonEarlier);
         }
         catch (DomainException e)
         {
@@ -45,30 +48,45 @@ public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepositor
         }
         if (!await saves.TrySaveAsync(project, ct)) return Result<PostProject>.Conflict(Raced);
 
+        var key = project.DraftKey();
+        // Whether an earlier request may have made a post that this one has not heard of.
+        var unresolved = earlier;
+        // Content knows no key of a claim made before requests had one.
+        var lookFirst = earlier && !project.DraftKeyed;
         var sent = false;
         try
         {
-            if (lookFirst && await FindEarlierAsync(project, by, since!.Value, ct) is { } earlier)
+            if (lookFirst)
             {
-                log.LogInformation("Project {Project}: post {Post} of an earlier request is taken over", project.Id, earlier.Id);
-                return await AttachAsync(project.Id, earlier);
+                if (await FindEarlierAsync(project, by, since!.Value, ct) is { } found)
+                {
+                    log.LogInformation("Project {Project}: post {Post} of an earlier request is taken over", project.Id, found.Id);
+                    return await AttachAsync(project.Id, found);
+                }
+                // The earlier request is known to have made nothing.
+                unresolved = false;
             }
-            // From here on, an earlier request is known to have made nothing.
-            lookFirst = false;
 
             var kind = (await kinds.ListAsync(ct)).FirstOrDefault(k => k.Key == project.PostKind);
             if (kind is null)
-                return await NotMadeAsync(project.Id, $"'{project.PostKind}' is not a published DynamicFields root post field.", false, ct);
+            {
+                var gone = $"'{project.PostKind}' is not a published DynamicFields root post field.";
+                if (unresolved) throw new PostKindsUnavailableException(gone);
+                return await NotMadeAsync(project.Id, gone, false, ct);
+            }
             var values = await kinds.ValuesAsync(kind.Key, kind.Version, ct);
             var proposal = await proposals.FirstOrDefaultAsync(new ProposalByIdSpec(project.ProposalId), ct)
                            ?? throw new InvalidOperationException($"Project {project.Id} has no proposal {project.ProposalId}.");
 
             var draft = DraftSeed.Of(project, kind, values, proposal.ValuesJson);
             sent = true;
-            var made = await content.CreateAsync(draft, ct);
+            var made = await content.CreateAsync(draft, key, ct);
             return await AttachAsync(project.Id, made);
         }
-        catch (ContentRefusedException e) when (!lookFirst)
+        // Content looks the key up before it checks what is asked, so these answers to the create call also say that no
+        // post has the key. Another refusal (not signed in, forbidden, not found) may come from in front of Content, and
+        // says nothing about an earlier request.
+        catch (ContentRefusedException e) when (!unresolved || (sent && e.Status is 400 or 409 or 422))
         {
             return await NotMadeAsync(project.Id, $"Content refused the draft post ({e.Status}): {e.Message}", false, ct);
         }
@@ -76,10 +94,10 @@ public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepositor
         {
             log.LogWarning(e, "Project {Project}: the draft post was not confirmed: {Reason}", project.Id, e.Message);
             var message = sent
-                ? $"Content did not confirm the draft post ({e.Message}); retry later: the post is looked for before another is made."
+                ? $"Content did not confirm the draft post ({e.Message}); retry later: if the post was made, the retry gets that one."
                 : $"The draft post could not be asked for ({e.Message}); try again later.";
             // Nothing was sent now: with no earlier unknown outcome there is nothing to remember.
-            if (!sent && !lookFirst) return await NotMadeAsync(project.Id, message, true, ct);
+            if (!sent && !unresolved) return await NotMadeAsync(project.Id, message, true, ct);
             await ChangeAsync(project.Id, p => p.DraftUnknown(message, release: !sent, clock.GetUtcNow()), CancellationToken.None);
             return Result<PostProject>.Unavailable(message);
         }

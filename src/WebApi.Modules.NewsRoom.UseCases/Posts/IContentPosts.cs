@@ -18,8 +18,7 @@ public sealed record NewDraft(string PostKind, int KindVersion, string Title, st
     IReadOnlyList<string> Categories);
 
 /// <summary>
-/// Content's posts, over its API (implemented in Infrastructure, as the caller). Content's create call has no idempotency
-/// key, so NewsRoom records each request and looks for its post before repeating one (<c>DraftPosts</c>).
+/// Content's posts, over its API (implemented in Infrastructure, as the caller).
 /// Every method throws <see cref="ContentRefusedException"/> when Content certainly did nothing, and
 /// <see cref="ContentUnavailableException"/> when it could not be reached or the outcome is unknown.
 /// </summary>
@@ -27,13 +26,20 @@ public interface IContentPosts
 {
     Task<IReadOnlyList<ContentCategory>> CategoriesAsync(CancellationToken ct);
 
-    /// <summary>Makes a draft owned by the caller.</summary>
-    Task<ContentPost> CreateAsync(NewDraft draft, CancellationToken ct);
+    /// <summary>
+    /// Makes a draft owned by the caller. A repeat with the same <paramref name="idempotencyKey"/> (at most 200 characters,
+    /// unique in the tenant) by the same caller answers with the post made first, whatever else the request says; another
+    /// caller's repeat is refused (409).
+    /// </summary>
+    Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct);
 
     /// <summary>One post; null when it does not exist or the caller may not see it.</summary>
     Task<ContentPost?> FindAsync(int postId, CancellationToken ct);
 
-    /// <summary>The ids of the caller's own drafts of this kind, primary category and title.</summary>
+    /// <summary>
+    /// The ids of the caller's own drafts of this kind, primary category and title. Only for a request made before requests
+    /// had an idempotency key.
+    /// </summary>
     Task<IReadOnlyList<int>> MyDraftsAsync(string postKind, string primaryCategoryId, string title, CancellationToken ct);
 
     /// <summary>Sets a post's categories, the primary one first.</summary>

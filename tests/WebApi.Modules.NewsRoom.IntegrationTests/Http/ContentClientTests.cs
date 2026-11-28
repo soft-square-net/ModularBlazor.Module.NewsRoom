@@ -21,6 +21,8 @@ public class ContentClientTests
           "version": 2, "createdAt": "2026-11-28T09:00:00Z", "categoryId": "politics", "categories": ["economy", "politics"] }
         """;
 
+    private const string Key = "newsroom:project:0:1:abc";
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static IOptions<NewsRoomOptions> Settings(string url) => Options.Create(new NewsRoomOptions { ApiBaseUrl = url });
@@ -37,7 +39,7 @@ public class ContentClientTests
     {
         var gateway = new FakeGateway(_ => Json(Post, HttpStatusCode.Created));
 
-        var post = await Content(gateway).CreateAsync(Draft(), Ct);
+        var post = await Content(gateway).CreateAsync(Draft(), Key, Ct);
 
         post.Id.ShouldBe(7);
         post.PublicId.ShouldBe("pub-7");
@@ -49,7 +51,8 @@ public class ContentClientTests
         request.Tenant.ShouldBe("acme");
         var body = JsonDocument.Parse(request.Body!).RootElement;
         body.EnumerateObject().Select(p => p.Name).ShouldBe(
-            ["categoryId", "title", "body", "postKind", "document", "categoryIds"], ignoreOrder: true);
+            ["categoryId", "title", "body", "postKind", "document", "categoryIds", "idempotencyKey"], ignoreOrder: true);
+        body.GetProperty("idempotencyKey").GetString().ShouldBe(Key);
         body.GetProperty("categoryId").GetString().ShouldBe("politics");
         var document = body.GetProperty("document");
         document.GetProperty("schemaId").GetString().ShouldBe("post.news");
@@ -67,7 +70,7 @@ public class ContentClientTests
     {
         var gateway = new FakeGateway(_ => Json("""{ "detail": "Because." }""", (HttpStatusCode)status, "application/problem+json"));
 
-        var refused = await Should.ThrowAsync<ContentRefusedException>(() => Content(gateway).CreateAsync(Draft(), Ct));
+        var refused = await Should.ThrowAsync<ContentRefusedException>(() => Content(gateway).CreateAsync(Draft(), Key, Ct));
 
         refused.Status.ShouldBe(status);
         refused.Message.ShouldBe("Because.");
@@ -85,7 +88,7 @@ public class ContentClientTests
     {
         var gateway = new FakeGateway(_ => Json(answer, (HttpStatusCode)status));
 
-        await Should.ThrowAsync<ContentUnavailableException>(() => Content(gateway).CreateAsync(Draft(), Ct));
+        await Should.ThrowAsync<ContentUnavailableException>(() => Content(gateway).CreateAsync(Draft(), Key, Ct));
     }
 
     [Fact]
@@ -93,7 +96,7 @@ public class ContentClientTests
     {
         var gateway = new FakeGateway(_ => throw new HttpRequestException("reset"));
 
-        await Should.ThrowAsync<ContentUnavailableException>(() => Content(gateway).CreateAsync(Draft(), Ct));
+        await Should.ThrowAsync<ContentUnavailableException>(() => Content(gateway).CreateAsync(Draft(), Key, Ct));
     }
 
     [Fact]
@@ -101,7 +104,7 @@ public class ContentClientTests
     {
         var gateway = new FakeGateway(_ => Json(Post));
 
-        (await Should.ThrowAsync<ContentRefusedException>(() => Content(gateway, "").CreateAsync(Draft(), Ct))).Status.ShouldBe(503);
+        (await Should.ThrowAsync<ContentRefusedException>(() => Content(gateway, "").CreateAsync(Draft(), Key, Ct))).Status.ShouldBe(503);
 
         gateway.Requests.ShouldBeEmpty();
     }

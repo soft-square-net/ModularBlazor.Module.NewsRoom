@@ -1,4 +1,7 @@
+using soft.square.net.Module.NewsRoom.Model;
+using soft.square.net.Module.NewsRoom.Panels;
 using soft.square.net.ModularBlazor.Abstractions;
+using soft.square.net.ModularBlazor.Abstractions.Shell;
 
 // Default settings of this client module: read by the WebApi's client-modules core module when the file is uploaded.
 // Open to every signed-in user: what each one may do is decided by the API (newsroom.* permissions in the user's
@@ -21,3 +24,9 @@ using soft.square.net.ModularBlazor.Abstractions;
     Permissions = new[] { "newsroom.manage" })]
 [assembly: MenuLink("workload", "Workload", "newsroom/admin/workload", Parent = "newsroom", Icon = "groups", Order = 60,
     Permissions = new[] { "newsroom.manage", "newsroom.moderate", "newsroom.workflow" })]
+
+// A pane in another module's studio: the ContentDesigner lists it for the post it has open (the dock-panel contract), and
+// NewsRoom needs no reference to that module. Its users are those of the "Post projects" link.
+[assembly: DockPanel("workflow-status", "Workflow status", typeof(WorkflowStatusPanel), ForStudio = StudioPane.Studio,
+    ForContext = new[] { StudioPane.Post }, Area = "right", Icon = "workflow", Order = 40,
+    Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]

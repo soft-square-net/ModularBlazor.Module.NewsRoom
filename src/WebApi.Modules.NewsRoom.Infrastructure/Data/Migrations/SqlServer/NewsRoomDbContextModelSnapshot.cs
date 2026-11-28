@@ -191,6 +191,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<bool>("DraftKeyed")
+                        .HasColumnType("bit");
+
                     b.Property<DateTimeOffset?>("DraftLeaseUntil")
                         .HasColumnType("datetimeoffset");
 

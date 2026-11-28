@@ -76,16 +76,25 @@ text, without its HTML. NewsRoom **never sets the post's unit**: the workflow se
 A draft that cannot be made does not undo the approval. The project stays `Approved` without a post, `draftError` says
 why, and a moderator repeats it with `POST /projects/{id}/draft`. Repeating is safe:
 
-- the request is saved on the project before Content is called, so two requests do not run together
+- the request is saved on the project before Content is called, and no other one starts while it may be running
   (`NewsRoom:DraftLeaseSeconds`);
-- Content's create call takes no idempotency key, so when an answer was lost (`draftPending`), the same moderator's
-  retry first looks among their drafts for a post of the same kind, title and categories made since then that no
-  project has, and takes it over;
-- another moderator cannot see those drafts. They can go ahead only with `abandonEarlier: true`, after checking in
-  Content that no post was made.
+- it carries Content's `idempotencyKey`, so when an answer was lost (`draftPending`), the same moderator's retry gets the
+  post made the first time, if there is one. The key is
+  `newsroom:project:{project id}:{approvalNumber}:{SHA-256 of the moderator's user id}`: a new approval, or another
+  moderator, asks for a new post;
+- Content gives a post only to the moderator who asked for it. Another one can go ahead only with
+  `abandonEarlier: true`, after checking in Content that no post was made;
+- the earlier request is forgotten only when Content certainly made nothing. On a retry that means Content answering
+  400, 409 or 422; after any other refusal (such as 401, 403 or 404, which may not come from Content's own checks) the
+  project stays `draftPending`.
 
-Two limits: a draft the same moderator made by hand in that time, identical in all of these, would be taken over; and a
-Content call still running after the lease could make a second post.
+This needs a Content that takes `idempotencyKey` on `POST /posts` (Module.Content `166bba3` or later). An older one
+ignores it, and a retry after a lost answer then makes a second post: **upgrade Content first**.
+
+A request left without a known outcome by an earlier version of this module had no key. Its retry first looks among the
+moderator's drafts for a post of the same kind, title and categories made since then that no project has, and takes it
+over; only when there is none does it send the keyed request. Such a search also takes over a draft the same moderator
+made by hand in that time, identical in all of these.
 
 ### States
 
@@ -106,9 +115,11 @@ Published, Killed: final
   can be corrected too. The kind cannot change once the post exists. New categories are first set on the post in
   Content; Content refuses them while the post's unit does not serve them, so the workflow clears the unit when it asks
   for moderation.
-- A moderator **kills** a project, with a reason, any time before it is published. The post stays in Content. Killing a
-  `Scheduled` project does **not** cancel Content's schedule (Content has no call for that): unschedule or unpublish it
-  there.
+- A moderator **kills** a project, with a reason, any time before it is published. The post stays in Content, and
+  NewsRoom itself changes nothing there. For a post that is scheduled, the workflow service
+  ([Module.Elsa](https://github.com/soft-square-net/ModularBlazor.Module.Elsa), with `content.publish`) asks Content to
+  cancel the schedule when it hears of the kill. That is **not guaranteed**: without the workflow service, if Content
+  stays unavailable, or if the post falls due first, it is still published. Check the post in Content.
 - NewsRoom follows Content: a published post makes its project `Published`, a scheduled one `Scheduled` (from
   `InProduction` or `ReadyForDesk`), and changed categories are copied to the project without changing its state.
 
@@ -279,6 +290,18 @@ menu shows the entries the caller's permissions allow, and a page offers only th
 | `/newsroom/admin/bindings` | Workflow bindings (`newsroom.manage`) |
 | `/newsroom/admin/routing` | Routing rules (`newsroom.manage` tenant-wide) |
 | `/newsroom/admin/workload` | A unit's workload; reconcile (pruning is off unless ticked) |
+
+### In the ContentDesigner studio
+
+NewsRoom adds a **Workflow status** pane to the studio of
+[Module.ContentDesigner](https://github.com/soft-square-net/ModularBlazor.Module.ContentDesigner) (a dock panel for
+`contentdesigner` and `content.post`; neither module references the other). For the open post it shows the project's
+state and reason, the setup error and any draft error, the workflow bound to the project, and a link to the project. It
+reloads when the project's live board says something changed, and every 30 seconds besides, for whoever may not follow
+that board. It shows the binding that applies now, **not** the progress of a running workflow. It lists only a project
+the caller may see, and holders of any of `newsroom.moderate`, `newsroom.projects`, `newsroom.workflow` and
+`newsroom.propose` get the pane. A studio layout saved before the pane existed does not show it: use the studio's **Reset
+layout** button.
 
 The queue, the projects, a proposal, a project and the workload reload when a unit's live board says something changed.
 The pages read names from Organization (units; people, as members of units the caller may read with `org.read`), Content

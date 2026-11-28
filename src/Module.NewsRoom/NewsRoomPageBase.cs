@@ -157,7 +157,7 @@ public abstract class NewsRoomPageBase : ComponentBase, IAsyncDisposable
     }
 
     /// <summary>The API's own explanation (problem details) when it gave one, else a text for the status.</summary>
-    private string Describe(Exception ex) => ex switch
+    protected string Describe(Exception ex) => ex switch
     {
         NewsRoomApiException { StatusCode: 401 } => L["Sign in again: the access token was not accepted."],
         NewsRoomApiException { StatusCode: 403 } api =>
@@ -209,8 +209,10 @@ public abstract class NewsRoomPageBase : ComponentBase, IAsyncDisposable
             if (_disposed) return;
             try
             {
-                _boards[topic] = await Live.SubscribeAsync(topic, _ => NudgedAsync(), null,
+                var board = await Live.SubscribeAsync(topic, _ => NudgedAsync(), null,
                     new LiveSubscribeOptions { OnResync = _ => NudgedAsync() });
+                if (_disposed) await board.DisposeAsync(); // closed while subscribing
+                else _boards[topic] = board;
             }
             catch (LiveSubscriptionException)
             {
@@ -248,8 +250,9 @@ public abstract class NewsRoomPageBase : ComponentBase, IAsyncDisposable
     {
         _disposed = true;
         _pending?.Cancel();
-        foreach (var board in _boards.Values) await board.DisposeAsync();
+        var boards = _boards.Values.ToList();
         _boards.Clear();
+        foreach (var board in boards) await board.DisposeAsync();
         GC.SuppressFinalize(this);
     }
 }
