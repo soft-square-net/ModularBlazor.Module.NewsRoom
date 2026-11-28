@@ -51,9 +51,30 @@ public sealed class ProjectReadyToOutbox(IIntegrationEvents events) : IDomainEve
     {
         var p = e.Project;
         events.Publish(e.Again ? NewsRoomEventTypes.ProjectReapproved : NewsRoomEventTypes.ProjectApproved,
-            new ProjectApproved(p.ProjectId, p.ProposalId, p.Version, p.ApprovalNumber, p.PostId!.Value, p.PostPublicId!, p.PostKind,
-                p.SectionId, p.SectionPath, p.Categories, p.Title, p.ProposalAuthorId, p.ProposalUnitId, p.ProposalUnitPath,
-                p.ApprovedBy, p.ApprovedAt, p.ApprovalNote),
+            ProjectEventData.Approved(p), NewsRoomEventTypes.ProjectSubject(p.ProjectId), p.SectionPath);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The data a workflow starts from, as the project events carry it.</summary>
+public static class ProjectEventData
+{
+    /// <summary>For a project that has its draft post.</summary>
+    public static ProjectApproved Approved(ProjectSnapshot p) =>
+        new(p.ProjectId, p.ProposalId, p.Version, p.ApprovalNumber, p.PostId!.Value, p.PostPublicId!, p.PostKind, p.SectionId,
+            p.SectionPath, p.Categories, p.Title, p.ProposalAuthorId, p.ProposalUnitId, p.ProposalUnitPath, p.ApprovedBy,
+            p.ApprovedAt, p.ApprovalNote);
+}
+
+/// <summary><c>newsroom.project-details-changed.v1</c>.</summary>
+public sealed class ProjectDetailsToOutbox(IIntegrationEvents events) : IDomainEventHandler<ProjectDetailsWereChanged>
+{
+    public Task HandleAsync(ProjectDetailsWereChanged e, CancellationToken cancellationToken)
+    {
+        var p = e.Project;
+        events.Publish(NewsRoomEventTypes.ProjectDetailsChanged,
+            new ProjectDetailsChanged(p.ProjectId, p.ProposalId, p.Version, p.ApprovalNumber, p.State.ToString(), p.PostId, p.PostKind,
+                p.SectionId, p.SectionPath, p.Categories, p.Title, e.At),
             NewsRoomEventTypes.ProjectSubject(p.ProjectId), p.SectionPath);
         return Task.CompletedTask;
     }

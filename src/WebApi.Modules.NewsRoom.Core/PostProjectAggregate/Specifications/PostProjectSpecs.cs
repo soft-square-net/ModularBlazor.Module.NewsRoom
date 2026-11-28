@@ -41,6 +41,28 @@ public sealed class ProjectsInUnitTreeSpec : Specification<PostProject>
     }
 }
 
+/// <summary>
+/// The approved projects that have their draft post, so a workflow should be running for them: all of them, or those of a
+/// post kind whose Section is at or below a unit. Untracked.
+/// </summary>
+public sealed class ProjectsAwaitingWorkflowSpec : Specification<PostProject>
+{
+    public ProjectsAwaitingWorkflowSpec(string? postKind = null, string? underUnitId = null)
+    {
+        Query.Where(p => p.State == ProjectState.Approved && p.PostId != null);
+        if (postKind is not null) Query.Where(p => p.PostKind == postKind);
+        if (underUnitId is not null) Query.Where(p => p.SectionPath.Contains(underUnitId));
+        Query.OrderBy(p => p.CreatedAt).AsNoTracking();
+    }
+}
+
+/// <summary>A project with a unit on its Section's or proposal's path, untracked.</summary>
+public sealed class AnyProjectUnderSpec : Specification<PostProject>
+{
+    public AnyProjectUnderSpec(string unitId) =>
+        Query.Where(p => p.SectionPath.Contains(unitId) || p.ProposalUnitPath.Contains(unitId)).OrderBy(p => p.CreatedAt).AsNoTracking();
+}
+
 /// <summary>What a project list narrows to.</summary>
 public sealed record ProjectFilter(ProjectState? State = null, int? ProposalId = null, int? PostId = null, string? UnderUnitId = null);
 

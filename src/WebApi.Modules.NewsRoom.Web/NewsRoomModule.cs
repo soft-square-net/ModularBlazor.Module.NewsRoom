@@ -1,6 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using soft.square.net.NewsRoom.Contracts;
 using soft.square.net.WebApi.Contracts;
+using soft.square.net.WebApi.Contracts.Live;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Live;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
 using soft.square.net.WebApi.Modules.NewsRoom.Web.Configurations;
@@ -18,18 +22,31 @@ public sealed class NewsRoomModule : IRuntimeModule
     public ModuleManifest Manifest { get; } = new("newsroom", "NewsRoom", "0.1.0", "newsroom")
     {
         Description = "NewsRoom: story proposals filed under organization units, their moderation, and the post projects they become.",
-        // ApiBaseUrl is the gateway, for DynamicFields (the proposal form, the post kinds), Organization and Content.
+        // ApiBaseUrl is the gateway, for DynamicFields (the proposal form, the post kinds), Organization, Content and Shifts.
         DefaultSettings = new Dictionary<string, string?>
         {
             ["NewsRoom:MaxPageSize"] = "100",
             ["NewsRoom:ApiBaseUrl"] = "",
             ["NewsRoom:MaxProjectsPerApproval"] = "10",
             ["NewsRoom:SectionTypeKey"] = "section",
-            ["NewsRoom:DraftLeaseSeconds"] = "90"
+            ["NewsRoom:DraftLeaseSeconds"] = "90",
+            ["NewsRoom:ClosedWorkItemStates"] = NewsRoomOptions.DefaultClosedWorkItemStates,
+            ["NewsRoom:StaleAttendanceHours"] = "12"
         },
         Permissions = NewsRoomPermissions.All,
         // Integration event patterns this module handles: the host binds the module's queue to them at install.
-        Subscriptions = [UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostCategoriesChangedHandler.Pattern]
+        Subscriptions =
+        [
+            UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostCategoriesChangedHandler.Pattern,
+            .. ShiftEventsHandler.Patterns, WorkItemAssignedHandler.Pattern, WorkItemStateHandler.Pattern,
+            .. ContentRemovedHandler.Patterns, .. LiveNudgeHandler.Patterns
+        ],
+        // A unit's board: what changed under the unit, for whoever works on it there or above.
+        LiveTopics =
+        [
+            LiveTopic.AnyOf(NewsRoomLive.BoardKind, NewsRoomPermissions.Moderate, NewsRoomPermissions.Projects,
+                NewsRoomPermissions.Workflow, NewsRoomPermissions.Manage)
+        ]
     };
 
     public void ConfigureServices(IServiceCollection services, IConfiguration settings) => services.AddServiceConfigs(settings);

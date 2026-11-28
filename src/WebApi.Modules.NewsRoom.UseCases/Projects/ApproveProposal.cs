@@ -19,7 +19,7 @@ public sealed record ApproveProposalCommand(int Id, int Version, string? Note, I
     : ICommand<Result<ApprovalDto>>;
 
 public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRepository<PostProject> projects, ProposalAccess access,
-    ProjectChoices choices, DraftPosts drafts, IOptions<NewsRoomOptions> options, TimeProvider clock)
+    ProjectChoices choices, DraftPosts drafts, ProjectViews views, IOptions<NewsRoomOptions> options, TimeProvider clock)
     : ICommandHandler<ApproveProposalCommand, Result<ApprovalDto>>
 {
     public async ValueTask<Result<ApprovalDto>> Handle(ApproveProposalCommand command, CancellationToken ct)
@@ -58,7 +58,7 @@ public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRep
 
         // From here the approval stands, whatever Content answers.
         var approved = ProposalDto.From(proposal);
-        var results = new List<ProjectDto>();
+        var results = new List<PostProject>();
         var contentDown = false;
         foreach (var id in made.Select(p => p.Id).ToList())
         {
@@ -66,8 +66,8 @@ public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRep
                           ?? throw new InvalidOperationException($"Project {id} is gone.");
             // Once one answer is lost, the others are left for a retry rather than each waiting for a time-out.
             if (!contentDown) contentDown = (await drafts.CreateAsync(project, me, abandonEarlier: false, ct)).Status == ResultStatus.Unavailable;
-            results.Add(ProjectDto.From(await projects.FirstOrDefaultAsync(new ProjectByIdSpec(id), ct) ?? project));
+            results.Add(await projects.FirstOrDefaultAsync(new ProjectByIdSpec(id), ct) ?? project);
         }
-        return new ApprovalDto(approved, results);
+        return new ApprovalDto(approved, await views.OfAsync(results, ct));
     }
 }

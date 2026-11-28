@@ -238,7 +238,8 @@ public class PostProjectTests
 
         project.PostKind.ShouldBe("post.video");
         project.ApprovalNumber.ShouldBe(1);
-        Raised(project).ShouldBeEmpty();
+        // No approval or state change: only the live boards and read copies hear of it.
+        Raised(project).ShouldHaveSingleItem().ShouldBeOfType<ProjectDetailsWereChanged>();
     }
 
     [Fact]

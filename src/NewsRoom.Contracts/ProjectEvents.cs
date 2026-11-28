@@ -26,6 +26,10 @@ public sealed record ProjectStateChanged(Guid ProjectId, int ProposalId, int Ver
     string State, int? PostId, string PostKind, Guid SectionId, string SectionPath, string Title, string ChangedBy, string? Reason,
     DateTimeOffset ChangedAt);
 
+/// <summary>Data of <c>newsroom.project-details-changed.v1</c>: the project now.</summary>
+public sealed record ProjectDetailsChanged(Guid ProjectId, int ProposalId, int Version, int ApprovalNumber, string State, int? PostId,
+    string PostKind, Guid SectionId, string SectionPath, IReadOnlyList<string> Categories, string Title, DateTimeOffset ChangedAt);
+
 /// <summary>The values of a post project's state.</summary>
 public static class ProjectStates
 {

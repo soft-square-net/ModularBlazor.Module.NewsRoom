@@ -28,6 +28,18 @@ public static class NewsRoomEventTypes
     /// <summary><see cref="Contracts.ProjectStateChanged"/>: a post project was created or changed state.</summary>
     public const string ProjectStateChanged = "newsroom.project-state-changed.v1";
 
+    /// <summary>
+    /// <see cref="Contracts.ProjectApproved"/>: a project that waited for a workflow binding has one now (a binding was
+    /// created, or its unit moved under one). Start its workflow as on <see cref="ProjectApproved"/>.
+    /// </summary>
+    public const string ProjectBindingAvailable = "newsroom.project-binding-available.v1";
+
+    /// <summary>
+    /// <see cref="Contracts.ProjectDetailsChanged"/>: a project's kind, Section or categories changed without a change of
+    /// state.
+    /// </summary>
+    public const string ProjectDetailsChanged = "newsroom.project-details-changed.v1";
+
     /// <summary>The platform's <c>WorkItemAssigned</c>: a project got its Section, or another one.</summary>
     public const string WorkItemAssigned = "newsroom.work-item-assigned.v1";
 
@@ -37,8 +49,8 @@ public static class NewsRoomEventTypes
     /// <summary>Every type NewsRoom publishes.</summary>
     public static IReadOnlyList<string> All { get; } =
     [
-        ProposalSubmitted, ProposalDecided, ProjectApproved, ProjectReapproved, ProjectStateChanged, WorkItemAssigned,
-        WorkItemStateChanged
+        ProposalSubmitted, ProposalDecided, ProjectApproved, ProjectReapproved, ProjectStateChanged, ProjectBindingAvailable,
+        ProjectDetailsChanged, WorkItemAssigned, WorkItemStateChanged
     ];
 
     /// <summary><c>project:{projectId}</c>: the subject of the <c>newsroom.project-*</c> events.</summary>

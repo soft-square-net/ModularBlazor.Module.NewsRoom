@@ -248,7 +248,11 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
             // Without a draft there is no workflow yet: attaching the draft announces it.
             if (PostId is not null) Raise(new ProjectWasReady(Snapshot(), true));
         }
-        else Touch(now);
+        else
+        {
+            Touch(now);
+            Raise(new ProjectDetailsWereChanged(Snapshot(), now));
+        }
 
         if (previousSection != SectionId) Raise(new ProjectWasAssigned(Snapshot(), previousSection));
     }
@@ -291,6 +295,7 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
         if (IsFinal || categories.Count == 0 || categories.SequenceEqual(Categories, StringComparer.Ordinal)) return false;
         SetCategories(categories);
         Touch(now);
+        Raise(new ProjectDetailsWereChanged(Snapshot(), now));
         return true;
     }
 

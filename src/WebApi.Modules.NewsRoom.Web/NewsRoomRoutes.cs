@@ -1,6 +1,11 @@
 using Carter;
 using Projects = soft.square.net.WebApi.Modules.NewsRoom.Web.Projects;
 using Proposals = soft.square.net.WebApi.Modules.NewsRoom.Web.Proposals;
+using Bindings = soft.square.net.WebApi.Modules.NewsRoom.Web.Bindings;
+using Routing = soft.square.net.WebApi.Modules.NewsRoom.Web.Routing;
+using RoutingRules = soft.square.net.WebApi.Modules.NewsRoom.Web.RoutingRules;
+using Sections = soft.square.net.WebApi.Modules.NewsRoom.Web.Sections;
+using Workload = soft.square.net.WebApi.Modules.NewsRoom.Web.Workload;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Web;
 
@@ -36,5 +41,35 @@ public sealed class NewsRoomRoutes : ICarterModule
         Projects.Fix.Map(projects);
         Projects.Kill.Map(projects);
         Projects.Draft.Map(projects);
+        Projects.Workflow.Map(projects);
+
+        var bindings = app.MapGroup("/bindings").WithTags("Bindings").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Bindings.List.Map(bindings);
+        Bindings.Resolve.Map(bindings);
+        Bindings.Create.Map(bindings);
+        Bindings.Update.Map(bindings);
+        Bindings.Delete.Map(bindings);
+
+        var rules = app.MapGroup("/routing-rules").WithTags("Routing").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        RoutingRules.List.Map(rules);
+        RoutingRules.Create.Map(rules);
+        RoutingRules.Update.Map(rules);
+        RoutingRules.Delete.Map(rules);
+
+        var routing = app.MapGroup("/routing").WithTags("Routing").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Routing.Route.Map(routing);
+
+        var sections = app.MapGroup("/sections").WithTags("Sections").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Sections.Suggestions.Map(sections);
+
+        var workload = app.MapGroup("/workload").WithTags("Workload").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Workload.Query.Map(workload);
+        Workload.GetByUnit.Map(workload);
+        Workload.Reconcile.Map(workload);
     }
 }

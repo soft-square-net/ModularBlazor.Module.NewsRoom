@@ -10,6 +10,12 @@ public sealed record ProjectSnapshot(Guid ProjectId, int ProposalId, int Version
 public sealed record ProjectStateWasChanged(ProjectSnapshot Project, ProjectState? Previous, string By, string? Reason, DateTimeOffset At)
     : IDomainEvent;
 
+/// <summary>
+/// The kind, Section or categories changed while the state stayed (a correction before the draft, or Content's category
+/// change): no other event tells about it.
+/// </summary>
+public sealed record ProjectDetailsWereChanged(ProjectSnapshot Project, DateTimeOffset At) : IDomainEvent;
+
 /// <summary>The project got its Section: at creation (<see cref="PreviousSectionId"/> null) or when a moderator changed it.</summary>
 public sealed record ProjectWasAssigned(ProjectSnapshot Project, Guid? PreviousSectionId) : IDomainEvent;
 

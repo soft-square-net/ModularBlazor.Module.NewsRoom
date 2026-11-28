@@ -21,6 +21,8 @@
     <PackageReference Include="soft.square.net.Organization.Contracts" Version="$(OrganizationPackagesVersion)" />
     <!-- Private too: the content.* event records NewsRoom follows. -->
     <PackageReference Include="soft.square.net.Content.Contracts" Version="$(ContentContractsVersion)" />
+    <!-- Private too: the shifts.* event records. -->
+    <PackageReference Include="soft.square.net.Shifts.Contracts" Version="$(ShiftsContractsVersion)" />
   </ItemGroup>
 
   <ItemGroup>

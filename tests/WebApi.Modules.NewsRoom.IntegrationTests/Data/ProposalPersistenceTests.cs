@@ -180,7 +180,10 @@ public sealed class ProposalPersistenceTests : IDisposable
             var envelope = new IntegrationEnvelope(Guid.NewGuid(), OrgEvents.UnitMoved, "acme", "unit", Now, "c", "organization",
                 JsonSerializer.SerializeToElement(new UnitMoved(News, Root, Root, Sport, PathOf(News), newPath, 2), IntegrationEnvelope.JsonOptions));
 
-            await new UnitMovedHandler(repository, new EfRepository<PostProject>(context), NullLogger<UnitMovedHandler>.Instance)
+            await new UnitMovedHandler(repository, new EfRepository<PostProject>(context),
+                    new EfRepository<Core.BindingAggregate.WorkflowBinding>(context), new Infrastructure.Data.WorkloadStore(context),
+                    new UseCases.Bindings.BindingAnnouncer(Testing.NewsRoomContexts.EventsFor(context)),
+                    NullLogger<UnitMovedHandler>.Instance)
                 .HandleAsync(envelope, Ct);
             await context.SaveChangesAsync(Ct);
         }

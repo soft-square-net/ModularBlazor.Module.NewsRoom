@@ -7,6 +7,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using soft.square.net.NewsRoom.Contracts;
+using soft.square.net.Shifts.Contracts;
+using soft.square.net.WebApi.Contracts.WorkItems;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.RoutingAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.Workload;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workload;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
@@ -29,6 +36,8 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.MigrationTests;
 /// <item>the list queries translate on the engine;</item>
 /// <item>an approval, its post projects and their events are one save; a project round-trips with its longest values, keeps
 /// its concurrency token, and every project query translates;</item>
+/// <item>bindings, routing rules and the workload read model round-trip with their longest values, their queries translate
+/// and their unique indexes hold;</item>
 /// <item>every Down runs, and every Up again.</item>
 /// </list>
 /// Without Docker the database test is skipped.
@@ -132,6 +141,8 @@ public abstract class MigrationHarness
         }
 
         await ProjectsAsync(connection, id, units, path, categories, note);
+        await BindingsAndRulesAsync(connection, units, path);
+        await WorkloadAsync(connection, units, path);
 
         await using (var context = Context(connection))
         {
@@ -240,6 +251,116 @@ public abstract class MigrationHarness
             (await Visible([nobody, $"{units[1]:N}"], [], "stranger")).ShouldBe(2);
             (await Visible([nobody], [nobody, $"{units[5]:N}"], "stranger")).ShouldBe(2);
             (await Visible([nobody], [nobody], "stranger")).ShouldBe(0);
+        }
+    }
+
+    private async Task BindingsAndRulesAsync(string connection, Guid[] units, string path)
+    {
+        var kind = new string('k', WorkflowBinding.KindMaxLength);
+        var definition = new string('d', WorkflowBinding.DefinitionIdMaxLength);
+        await using (var context = Context(connection))
+        {
+            context.Add(WorkflowBinding.Create(BindingKind.Post, kind, units[^1], path, definition, 7, "chief", Now));
+            context.Add(WorkflowBinding.Create(BindingKind.Content, kind, units[^1], path, "d", null, "chief", Now));
+            context.Add(RoutingRule.Create(new string('c', RoutingRule.KindMaxLength), null,
+                new string('t', RoutingRule.TagMaxLength), 1, "chief", Now));
+            context.Add(RoutingRule.Create(RoutingRule.AnyKind, units[2], null, 0, "chief", Now));
+            await context.SaveChangesAsync(Ct);
+        }
+
+        await using (var context = Context(connection))
+        {
+            var bindings = new EfRepository<WorkflowBinding>(context);
+            var post = (await bindings.ListAsync(new BindingsOfKindSpec(BindingKind.Post, kind), Ct)).ShouldHaveSingleItem();
+            post.DefinitionId.ShouldBe(definition);
+            post.DefinitionVersion.ShouldBe(7);
+            (await bindings.ListAsync(new BindingsOfTypeSpec(BindingKind.Content), Ct)).ShouldHaveSingleItem()
+                .DefinitionVersion.ShouldBeNull();
+            (await bindings.ListAsync(new BindingListSpec(null, null, $"{units[3]:N}"), Ct)).Count.ShouldBe(2);
+            (await bindings.ListAsync(new BindingListSpec(BindingKind.Post, kind, $"{Guid.NewGuid():N}"), Ct)).ShouldBeEmpty();
+            (await new EfRepository<RoutingRule>(context).ListAsync(new RoutingRulesSpec(), Ct))
+                .Select(r => r.ContentKind[..1]).ShouldBe(["*", "c"]);
+
+            // What the setup errors, the announcements and the live boards ask.
+            var projects = new EfRepository<PostProject>(context);
+            (await projects.ListAsync(new ProjectsAwaitingWorkflowSpec(), Ct)).ShouldHaveSingleItem();
+            (await projects.ListAsync(new ProjectsAwaitingWorkflowSpec("post.news", $"{units[0]:N}"), Ct)).ShouldBeEmpty();
+            (await projects.FirstOrDefaultAsync(new AnyProjectUnderSpec($"{units[4]:N}"), Ct)).ShouldNotBeNull();
+            (await new EfRepository<Proposal>(context).FirstOrDefaultAsync(new AnyProposalUnderSpec($"{units[4]:N}"), Ct))
+                .ShouldNotBeNull();
+        }
+
+        // One binding per kind and unit, whatever the application checked.
+        await using (var context = Context(connection))
+        {
+            context.Add(WorkflowBinding.Create(BindingKind.Post, kind, units[^1], path, "other", null, "chief", Now));
+            await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
+        }
+    }
+
+    private async Task WorkloadAsync(string connection, Guid[] units, string path)
+    {
+        var user = new string('u', ShiftAttendance.UserIdMaxLength);
+        var roles = new[] { new string('r', 300), new string('s', 300) };
+        var item = new string('i', WorkItemRecord.ItemIdMaxLength);
+        var longName = new string('m', WorkItemRecord.ModuleMaxLength);
+        var snapshot = new ShiftSnapshot(1, units[^1], path, 5, Now, Now.AddHours(8), true, null, null,
+            [.. roles.Select(r => new ShiftMemberSnapshot(user, r, false, Now, null, null, "present"))]);
+
+        await using (var context = Context(connection))
+        {
+            var projector = new WorkloadProjector(new WorkloadStore(context));
+            // Twice in one unit of work, before anything is saved: one record each.
+            for (var i = 0; i < 2; i++)
+            {
+                await projector.ShiftAsync(snapshot, false, Now, Ct);
+                await projector.CheckedOutAsync(new ShiftCheckedOut(2, units[^1], "amal", Now, "amal", false, "present"), Ct);
+                await projector.ItemAsync(new WorkItemSnapshot(new WorkItemRef(longName, "task", item), "t",
+                    new string('s', WorkItemRecord.StateMaxLength), WorkItemAssignee.User(user), null, null), Now, Ct);
+                await projector.ItemAsync(new WorkItemSnapshot(new WorkItemRef("content", "content", "a"), "t", "accepted",
+                    WorkItemAssignee.User(user), null, null), Now, Ct);
+                // No state and no assignee: Oracle stores the missing values as nulls.
+                await projector.RemovedAsync("content", "content", "b", Now, Ct);
+            }
+            await context.SaveChangesAsync(Ct);
+        }
+
+        await using (var context = Context(connection))
+        {
+            var store = new WorkloadStore(context);
+            var closed = new NewsRoomOptions().ClosedStateKeys();
+            var counts = await store.OpenItemCountsAsync([user, "nobody"], closed, Ct);
+            counts.ShouldHaveSingleItem().ShouldBe(new KeyValuePair<string, int>(user, 1));
+            (await store.OpenItemCountsAsync([user], [], Ct))[user].ShouldBe(2);
+
+            var shift = (await store.RunningShiftsAsync(units[^1], Now, Ct)).ShouldHaveSingleItem();
+            shift.UnitPath.ShouldBe(path);
+            shift.SnapshotAt.ShouldBe(Now);
+            (await store.RunningShiftsAsync(units[^1], Now.AddHours(9), Ct)).ShouldBeEmpty();
+            var here = (await store.AttendanceOfShiftsAsync([1, 2], Ct)).ToDictionary(a => a.ShiftId);
+            here[1].Present.ShouldBeTrue();
+            here[1].RoleKeys.ShouldBe([roles[0]]); // the second does not fit
+            here[2].Present.ShouldBeFalse();
+            (await store.AttendanceOfShiftsAsync([], Ct)).ShouldBeEmpty();
+
+            (await store.OpenShiftsOfSectionAsync(5, Ct)).ShouldHaveSingleItem();
+            (await store.OpenShiftsInTreeAsync($"/{units[0]:N}", Ct)).ShouldHaveSingleItem();
+            (await store.OpenShiftsBetweenAsync(Now.AddDays(-1), Now.AddDays(1), Ct)).ShouldHaveSingleItem();
+            (await store.KnownUsersAsync("content", Ct)).ShouldBe([user]);
+            (await store.ItemsOfUserAsync("content", "content", user, Ct)).ShouldHaveSingleItem().ItemId.ShouldBe("a");
+            (await context.WorkItems.AsNoTracking().SingleAsync(i => i.ItemId == "b", Ct)).Removed.ShouldBeTrue();
+        }
+
+        // A record never applied to keeps the oldest time, which every engine stores.
+        await using (var context = Context(connection))
+        {
+            var store = new WorkloadStore(context);
+            await store.ShiftAsync(3, Ct);
+            await store.SaveAsync(Ct);
+        }
+        await using (var context = Context(connection))
+        {
+            (await context.Shifts.AsNoTracking().SingleAsync(s => s.ShiftId == 3, Ct)).SnapshotAt.ShouldBe(DateTimeOffset.UnixEpoch);
         }
     }
 

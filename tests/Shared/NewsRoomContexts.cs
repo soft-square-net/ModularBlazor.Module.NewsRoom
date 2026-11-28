@@ -32,13 +32,18 @@ public static class NewsRoomContexts
         services.AddScoped<IDomainEventHandler<ProjectStateWasChanged>, ProjectStateToOutbox>();
         services.AddScoped<IDomainEventHandler<ProjectWasAssigned>, ProjectAssignedToOutbox>();
         services.AddScoped<IDomainEventHandler<ProjectWasReady>, ProjectReadyToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectDetailsWereChanged>, ProjectDetailsToOutbox>();
         options.UseApplicationServiceProvider(services.BuildServiceProvider().CreateScope().ServiceProvider);
 
         var context = new NewsRoomDbContext(options.Options, new TestTenant(tenantId));
-        events = new IntegrationEvents<NewsRoomDbContext>(context, new IntegrationEventContext(),
-            new IntegrationEventsSettings<NewsRoomDbContext>(new IntegrationEventsOptions { Source = "newsroom" }));
+        events = EventsFor(context);
         return context;
     }
+
+    /// <summary>The platform's publisher on a context: what it publishes is saved with the context's next save.</summary>
+    public static IIntegrationEvents EventsFor(NewsRoomDbContext context) =>
+        new IntegrationEvents<NewsRoomDbContext>(context, new IntegrationEventContext(),
+            new IntegrationEventsSettings<NewsRoomDbContext>(new IntegrationEventsOptions { Source = "newsroom" }));
 
     private sealed class TestTenant(string? id) : ITenantContext
     {

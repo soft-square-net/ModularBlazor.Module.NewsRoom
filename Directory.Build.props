@@ -22,5 +22,7 @@
     <OrganizationPackagesVersion>1.0.0-preview.2</OrganizationPackagesVersion>
     <!-- Content's contracts: the content.* event records. -->
     <ContentContractsVersion>1.0.0-preview.1</ContentContractsVersion>
+    <!-- Shifts' contracts: the shifts.* events the workload read model follows. -->
+    <ShiftsContractsVersion>2.0.0-preview.1</ShiftsContractsVersion>
   </PropertyGroup>
 </Project>
