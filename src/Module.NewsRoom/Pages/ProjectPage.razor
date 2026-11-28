@@ -126,12 +126,12 @@
         </div>
         @if (project.State == "Scheduled")
         {
-          <p class="nr-alert nr-warning">@L["The post is scheduled in Contents. Killing the project does not cancel that schedule: unschedule or unpublish the post in Contents."]</p>
+          <p class="nr-alert nr-warning">@L["The post is scheduled in Contents. After a kill, the workflow service asks Contents to cancel that schedule, but this is not guaranteed: without the workflow service, or if Contents stays unavailable, the post can still be published. Check it in Contents."]</p>
         }
         @if (_confirm == "kill")
         {
           <div class="nr-confirm nr-confirm-block" role="alert">
-            <p>@L["Killing is final. The post stays in Contents, and a schedule there is not cancelled."]</p>
+            <p>@L["Killing is final. The post stays in Contents. The workflow service cancels a schedule there, but this is not guaranteed: check the post in Contents."]</p>
             <div class="nr-actions">
               <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" @onclick="KillAsync" disabled="@Busy">@L["Kill the project"]</button>
               <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick='() => _confirm = ""'>@L["Back"]</button>

@@ -40,7 +40,7 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
         return [.. found.Where(c => c is { Id.Length: > 0, PressId: not null }).Select(c => new ContentCategory(c.Id!, c.PressId!))];
     }
 
-    public async Task<ContentPost> CreateAsync(NewDraft draft, CancellationToken ct)
+    public async Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct)
     {
         var body = new
         {
@@ -56,7 +56,8 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
                 style = new { },
                 children = Array.Empty<object>()
             },
-            categoryIds = draft.Categories
+            categoryIds = draft.Categories,
+            idempotencyKey
         };
         return Post(await SendAsync<PostWire>(HttpMethod.Post, PostsPath, body, ct));
     }

@@ -145,6 +145,52 @@ public class PostProjectTests
         project.DraftError.ShouldBe("refused");
     }
 
+    [Fact]
+    public void TheDraftKeyStaysForARepeatAndChangesWhenANewPostIsWanted()
+    {
+        var project = New();
+        Should.Throw<DomainException>(() => project.DraftKey());
+        // As long as a user id may be: the key has to stay within Content's 200 characters.
+        var moderator = new string('m', 450);
+        project.BeginDraft(moderator, Now, Lease, false);
+        var first = project.DraftKey();
+
+        first.ShouldStartWith($"newsroom:project:{project.Id:N}:1:");
+        first.Length.ShouldBeLessThanOrEqualTo(200);
+        project.BeginDraft(moderator, Now.AddSeconds(91), Lease, false);
+        project.DraftKey().ShouldBe(first);
+
+        project.BeginDraft("second", Now.AddSeconds(200), Lease, true);
+        project.DraftKey().ShouldNotBe(first);
+
+        // Nothing came of it; the next approval wants a post of its own.
+        project.DraftNotMade("refused", Now);
+        project.Report(ProjectState.NeedsModeration, 1, "why", "elsa", Now);
+        project.Fix("post.news", Unit, UnitPath, ["politics"], "moderator", null, Now);
+        project.BeginDraft(moderator, Now.AddSeconds(300), Lease, false);
+        project.DraftKey().ShouldNotBe(first);
+        project.DraftKey().ShouldStartWith($"newsroom:project:{project.Id:N}:2:");
+
+        var other = New();
+        other.BeginDraft(moderator, Now, Lease, false);
+        other.DraftKey().ShouldNotBe(first);
+    }
+
+    [Fact]
+    public void OnlyANewClaimIsKeyed()
+    {
+        var project = New();
+        project.DraftKeyed.ShouldBeFalse();
+        project.BeginDraft("moderator", Now, Lease, false);
+        project.DraftKeyed.ShouldBeTrue();
+
+        project.DraftNotMade("refused", Now);
+        project.DraftKeyed.ShouldBeFalse();
+        project.BeginDraft("moderator", Now, Lease, false);
+        project.AttachDraft(7, "pub-7", Now);
+        project.DraftKeyed.ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData(ProjectState.Approved, ProjectState.InProduction, true)]
     [InlineData(ProjectState.Approved, ProjectState.NeedsModeration, true)]

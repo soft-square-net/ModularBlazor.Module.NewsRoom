@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using soft.square.net.ModularBlazor.Abstractions;
+using soft.square.net.ModularBlazor.Abstractions.Shell;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
@@ -43,6 +44,7 @@ public partial class TextsAndStylesTests
         var assembly = typeof(NewsRoomPageBase).Assembly;
         keys.AddRange(assembly.GetCustomAttributes<MenuLinkAttribute>().Select(a => a.Title));
         keys.AddRange(assembly.GetCustomAttributes<MenuGroupAttribute>().Select(a => a.Title));
+        keys.AddRange(assembly.GetCustomAttributes<DockPanelAttribute>().Select(a => a.Title));
         keys.Add(assembly.GetCustomAttribute<ClientModuleAttribute>()!.NavTitle!);
         return [.. keys.Where(k => !string.IsNullOrEmpty(k) && k != "English text").Distinct()];
     }

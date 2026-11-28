@@ -191,6 +191,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<bool>("DraftKeyed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset?>("DraftLeaseUntil")
                         .HasColumnType("timestamp with time zone");
 

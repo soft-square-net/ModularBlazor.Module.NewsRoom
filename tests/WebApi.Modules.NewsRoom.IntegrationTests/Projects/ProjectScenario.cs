@@ -144,6 +144,16 @@ public sealed class ProjectScenario : IDisposable
         return result.Value.Projects.Single();
     }
 
+    /// <summary>Turns a pending claim into one saved before requests had an idempotency key: Content knows none.</summary>
+    public async Task MadeBeforeKeysAsync(Guid id)
+    {
+        await using var db = Db();
+        var project = await db.Projects.SingleAsync(p => p.Id == id, Ct);
+        db.Entry(project).Property(p => p.DraftKeyed).CurrentValue = false;
+        await db.SaveChangesAsync(Ct);
+        Content.ByKey.Clear();
+    }
+
     public Task<Result<ProjectDto>> DraftAsync(Guid id, int version, bool abandon = false) =>
         RequestAsync(r => new DraftProjectPostHandler(r.Projects, r.Access, r.Drafts, r.Views)
             .Handle(new DraftProjectPostCommand(id, version, abandon), Ct));
@@ -206,7 +216,10 @@ public sealed class MovableClock(DateTimeOffset now) : TimeProvider
 public enum Create
 {
     Works,
+    /// <summary>403, as from the check in front of Content or its author check.</summary>
     Refused,
+    /// <summary>409 from Content's own checks, which come after it looked the key up.</summary>
+    Conflict,
     /// <summary>The post is made, but the answer is lost.</summary>
     AnswerLost,
     /// <summary>No answer, and no post.</summary>
@@ -218,6 +231,11 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
 {
     public List<ContentPost> Posts { get; } = [];
     public List<NewDraft> Asked { get; } = [];
+    /// <summary>The idempotency key of each request in <see cref="Asked"/>.</summary>
+    public List<string> Keys { get; } = [];
+    /// <summary>The key each post was made with. A post made by an older NewsRoom has none.</summary>
+    public Dictionary<string, ContentPost> ByKey { get; } = new(StringComparer.Ordinal);
+    public int Searches { get; private set; }
     public Queue<Create> Next { get; } = new();
     public int? CategoryRefusal { get; set; }
     public List<(int PostId, IReadOnlyList<string> Categories)> CategoriesSet { get; } = [];
@@ -232,27 +250,41 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
         ];
     }
 
-    public Task<ContentPost> CreateAsync(NewDraft draft, CancellationToken ct)
+    /// <summary>As Content does it: a known key answers with its post, to the user who made it only.</summary>
+    public Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct)
     {
         Asked.Add(draft);
+        Keys.Add(idempotencyKey);
         var how = Next.TryDequeue(out var next) ? next : Create.Works;
         if (how == Create.Refused) throw new ContentRefusedException(403, "You are not an author there.");
         if (how == Create.Down) throw new ContentUnavailableException("timed out");
-        var id = Posts.Count + 100;
-        var post = new ContentPost(id, $"pub-{id}", draft.PostKind, draft.Title, world.User, "Draft", 1, world.Clock.GetUtcNow(),
-            draft.Categories);
-        Posts.Add(post);
+        if (!ByKey.TryGetValue(idempotencyKey, out var post))
+        {
+            if (how == Create.Conflict) throw new ContentRefusedException(409, "Unknown category.");
+            var id = Posts.Count + 100;
+            post = new ContentPost(id, $"pub-{id}", draft.PostKind, draft.Title, world.User, "Draft", 1, world.Clock.GetUtcNow(),
+                draft.Categories);
+            Posts.Add(post);
+            ByKey[idempotencyKey] = post;
+        }
+        else if (post.OwnerId != world.User)
+        {
+            throw new ContentRefusedException(409, "Another user already created a post with this idempotency key.");
+        }
         return how == Create.AnswerLost ? throw new ContentUnavailableException("the answer was lost") : Task.FromResult(post);
     }
 
     public Task<ContentPost?> FindAsync(int postId, CancellationToken ct) => Task.FromResult(Posts.FirstOrDefault(p => p.Id == postId));
 
-    public Task<IReadOnlyList<int>> MyDraftsAsync(string postKind, string primaryCategoryId, string title, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<int>>(
+    public Task<IReadOnlyList<int>> MyDraftsAsync(string postKind, string primaryCategoryId, string title, CancellationToken ct)
+    {
+        Searches++;
+        return Task.FromResult<IReadOnlyList<int>>(
         [
             .. Posts.Where(p => p.OwnerId == world.User && p.PostKind == postKind && p.Categories[0] == primaryCategoryId
                                 && p.Title == title && p.State == "Draft").Select(p => p.Id)
         ]);
+    }
 
     public Task SetCategoriesAsync(int postId, int version, IReadOnlyList<string> categories, CancellationToken ct)
     {
@@ -265,11 +297,13 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
 public sealed class FakeKinds : IPostKinds
 {
     public bool Down { get; set; }
+    /// <summary>Answers, with no post kind published.</summary>
+    public bool None { get; set; }
 
     public Task<IReadOnlyList<PostKindInfo>> ListAsync(CancellationToken ct) =>
         Down
             ? throw new PostKindsUnavailableException("down")
-            : Task.FromResult<IReadOnlyList<PostKindInfo>>([new("post.news", 3), new("post.video", 1)]);
+            : Task.FromResult<IReadOnlyList<PostKindInfo>>(None ? [] : [new("post.news", 3), new("post.video", 1)]);
 
     public Task<IReadOnlyDictionary<string, string>> ValuesAsync(string key, int version, CancellationToken ct) =>
         Down

@@ -224,6 +224,7 @@ public abstract class MigrationHarness
             two.DraftError.ShouldBe(error);
             two.DraftBy.ShouldBe("desk");
             two.DraftStartedAt.ShouldBe(Now);
+            two.DraftKeyed.ShouldBeTrue();
             two.PostId.ShouldBeNull();
             two.ApprovalNote.ShouldBeNull();
 

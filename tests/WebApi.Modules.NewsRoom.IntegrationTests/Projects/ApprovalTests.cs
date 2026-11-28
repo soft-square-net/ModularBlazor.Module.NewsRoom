@@ -164,7 +164,7 @@ public sealed class ApprovalTests : IDisposable
     }
 
     [Fact]
-    public async Task APostWhoseAnswerWasLostIsTakenOverNotMadeAgain()
+    public async Task APostWhoseAnswerWasLostIsReturnedToTheRetry()
     {
         _world.Content.Next.Enqueue(Create.AnswerLost);
         var project = await _world.ProjectAsync();
@@ -178,7 +178,9 @@ public sealed class ApprovalTests : IDisposable
 
         again.Value.PostId.ShouldBe(100);
         _world.Content.Posts.Count.ShouldBe(1);
-        _world.Content.Asked.Count.ShouldBe(1);
+        _world.Content.Asked.Count.ShouldBe(2);
+        _world.Content.Keys.Distinct().ShouldHaveSingleItem().Length.ShouldBeLessThanOrEqualTo(200);
+        _world.Content.Searches.ShouldBe(0);
         (await _world.OutboxAsync(NewsRoomEventTypes.ProjectApproved)).ShouldHaveSingleItem();
 
         // A repeat with the old version answers with the post that is there.
@@ -200,10 +202,117 @@ public sealed class ApprovalTests : IDisposable
     }
 
     [Fact]
-    public async Task AFailedSearchKeepsTheEarlierRequestRemembered()
+    public async Task ARefusedRetryKeepsTheEarlierRequestRemembered()
     {
         _world.Content.Next.Enqueue(Create.AnswerLost);
         var project = await _world.ProjectAsync();
+        LeaseEnds();
+        _world.Content.Next.Enqueue(Create.Refused);
+
+        // A 403 may come from in front of Content, before it looked the key up.
+        (await _world.DraftAsync(project.Id, project.Version)).Status.ShouldBe(ResultStatus.Unavailable);
+
+        var kept = await _world.ReadAsync(project.Id);
+        kept.DraftPending.ShouldBeTrue();
+        kept.DraftError!.ShouldContain("not an author");
+        LeaseEnds();
+        (await _world.DraftAsync(project.Id, kept.Version)).Value.PostId.ShouldBe(100);
+        _world.Content.Posts.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task ARetryContentItselfRefusesForgetsTheEarlierRequest()
+    {
+        _world.Content.Next.Enqueue(Create.Down);
+        var project = await _world.ProjectAsync();
+        LeaseEnds();
+        _world.Content.Next.Enqueue(Create.Conflict);
+
+        (await _world.DraftAsync(project.Id, project.Version)).Status.ShouldBe(ResultStatus.Conflict);
+
+        var cleared = await _world.ReadAsync(project.Id);
+        cleared.DraftPending.ShouldBeFalse();
+        cleared.DraftError!.ShouldContain("Unknown category");
+    }
+
+    [Fact]
+    public async Task ARetryThatCannotBeAskedKeepsTheEarlierRequestRemembered()
+    {
+        _world.Content.Next.Enqueue(Create.AnswerLost);
+        var project = await _world.ProjectAsync();
+        LeaseEnds();
+        _world.Kinds.Down = true;
+
+        (await _world.DraftAsync(project.Id, project.Version)).Status.ShouldBe(ResultStatus.Unavailable);
+        var kept = await _world.ReadAsync(project.Id);
+        kept.DraftPending.ShouldBeTrue();
+        _world.Kinds.Down = false;
+        _world.Kinds.None = true;
+        (await _world.DraftAsync(project.Id, kept.Version)).Status.ShouldBe(ResultStatus.Unavailable);
+        kept = await _world.ReadAsync(project.Id);
+        kept.DraftPending.ShouldBeTrue();
+
+        // Nothing was sent, so no lease has to pass.
+        _world.Kinds.None = false;
+        (await _world.DraftAsync(project.Id, kept.Version)).Value.PostId.ShouldBe(100);
+        _world.Content.Posts.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AClaimFromBeforeTheKeyTakesOverItsPost()
+    {
+        _world.Content.Next.Enqueue(Create.AnswerLost);
+        var project = await _world.ProjectAsync();
+        await _world.MadeBeforeKeysAsync(project.Id);
+        LeaseEnds();
+
+        var again = await _world.DraftAsync(project.Id, (await _world.ReadAsync(project.Id)).Version);
+
+        again.Value.PostId.ShouldBe(100);
+        _world.Content.Posts.Count.ShouldBe(1);
+        _world.Content.Asked.Count.ShouldBe(1);
+        _world.Content.Searches.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AClaimFromBeforeTheKeyWithNoPostMakesOne()
+    {
+        _world.Content.Next.Enqueue(Create.Down);
+        var project = await _world.ProjectAsync();
+        await _world.MadeBeforeKeysAsync(project.Id);
+        LeaseEnds();
+        _world.Content.Next.Enqueue(Create.AnswerLost);
+        var version = (await _world.ReadAsync(project.Id)).Version;
+
+        // The keyed request is lost too: the next retry finds its post.
+        (await _world.DraftAsync(project.Id, version)).Status.ShouldBe(ResultStatus.Unavailable);
+        LeaseEnds();
+        var again = await _world.DraftAsync(project.Id, (await _world.ReadAsync(project.Id)).Version);
+
+        again.Value.PostId.ShouldBe(100);
+        _world.Content.Posts.Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task AClaimFromBeforeTheKeyForgetsARefusalOnceTheSearchFoundNothing()
+    {
+        _world.Content.Next.Enqueue(Create.Down);
+        var project = await _world.ProjectAsync();
+        await _world.MadeBeforeKeysAsync(project.Id);
+        LeaseEnds();
+        _world.Content.Next.Enqueue(Create.Refused);
+
+        (await _world.DraftAsync(project.Id, (await _world.ReadAsync(project.Id)).Version)).Status.ShouldBe(ResultStatus.Conflict);
+
+        (await _world.ReadAsync(project.Id)).DraftPending.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task AFailedSearchKeepsAClaimFromBeforeTheKey()
+    {
+        _world.Content.Next.Enqueue(Create.AnswerLost);
+        var project = await _world.ProjectAsync();
+        await _world.MadeBeforeKeysAsync(project.Id);
         LeaseEnds();
         _world.Content.Next.Clear();
         // The retry adopts nothing yet: Content's list is down.
@@ -233,23 +342,27 @@ public sealed class ApprovalTests : IDisposable
             throw new ContentRefusedException(403, "refused for now");
 
         public Task<IReadOnlyList<ContentCategory>> CategoriesAsync(CancellationToken ct) => throw new NotSupportedException();
-        public Task<ContentPost> CreateAsync(NewDraft draft, CancellationToken ct) => throw new NotSupportedException();
+        public Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct) =>
+            throw new NotSupportedException();
         public Task<ContentPost?> FindAsync(int postId, CancellationToken ct) => throw new NotSupportedException();
         public Task SetCategoriesAsync(int postId, int version, IReadOnlyList<string> categories, CancellationToken ct) =>
             throw new NotSupportedException();
     }
 
     [Fact]
-    public async Task ARetryNeverTakesAnotherProjectsPost()
+    public async Task TheSearchNeverTakesAnotherProjectsPost()
     {
         _world.Content.Next.Enqueue(Create.Works);
         _world.Content.Next.Enqueue(Create.AnswerLost);
         var result = await _world.ApproveAsync(await _world.SubmittedAsync(), Line(Politics), Line(Politics));
         var lost = result.Value.Projects[1];
         lost.DraftPending.ShouldBeTrue();
+        result.Value.Projects.Count.ShouldBe(2);
+        _world.Content.Keys.Distinct().Count().ShouldBe(2);
+        await _world.MadeBeforeKeysAsync(lost.Id);
         LeaseEnds();
 
-        var again = await _world.DraftAsync(lost.Id, lost.Version);
+        var again = await _world.DraftAsync(lost.Id, (await _world.ReadAsync(lost.Id)).Version);
 
         again.Value.PostId.ShouldBe(101);
         result.Value.Projects[0].PostId.ShouldBe(100);
@@ -285,6 +398,21 @@ public sealed class ApprovalTests : IDisposable
         refused.Errors.Single().ShouldContain("moderator");
         (await _world.DraftAsync(project.Id, project.Version, abandon: true)).Value.PostId.ShouldBe(100);
         _world.Content.Posts.Single().OwnerId.ShouldBe("second");
+        _world.Content.Keys.Distinct().Count().ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task AbandoningAPostThatWasMadeMakesAnotherNotARefusal()
+    {
+        _world.Content.Next.Enqueue(Create.AnswerLost);
+        var project = await _world.ProjectAsync();
+        LeaseEnds();
+        _world.User = "second";
+
+        // The first moderator's key would answer 409 to another user; the second one has a key of their own.
+        (await _world.DraftAsync(project.Id, project.Version, abandon: true)).Value.PostId.ShouldBe(101);
+
+        _world.Content.Posts.Select(p => p.OwnerId).ShouldBe(["moderator", "second"]);
     }
 
     [Fact]

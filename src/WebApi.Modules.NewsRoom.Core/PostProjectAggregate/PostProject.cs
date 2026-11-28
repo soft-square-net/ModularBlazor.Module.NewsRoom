@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
@@ -9,7 +11,8 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 /// <para>The id is made here, not by the database, so the events of the save that creates it can name it.</para>
 /// <para>The draft post is made in Content after the project is saved. While a request for it may be under way, or its
 /// outcome is unknown, the project remembers who asked and since when (<see cref="DraftBy"/>,
-/// <see cref="DraftStartedAt"/>), so a retry looks for that post before it makes another.</para>
+/// <see cref="DraftStartedAt"/>). A retry repeats the request with the same <see cref="DraftKey"/>, so Content answers
+/// with the post it already made.</para>
 /// </summary>
 public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
 {
@@ -64,6 +67,12 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
 
     /// <summary>When the first request of unknown outcome was made: a post made since may be this project's.</summary>
     public DateTimeOffset? DraftStartedAt { get; private set; }
+
+    /// <summary>
+    /// The claimed requests carry <see cref="DraftKey"/>. False for a claim made before they did (an older version of this
+    /// module): Content knows no key of it, so its post has to be searched for.
+    /// </summary>
+    public bool DraftKeyed { get; private set; }
 
     /// <summary>Until then a request may still be running, so no other one starts.</summary>
     public DateTimeOffset? DraftLeaseUntil { get; private set; }
@@ -120,8 +129,9 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
 
     /// <summary>
     /// Claims the right to ask Content for the draft until <paramref name="lease"/> has passed. Returns true when an
-    /// earlier request by the same user has no known outcome, so its post must be looked for first. Another user cannot
-    /// see that user's drafts, so theirs needs <paramref name="abandonEarlier"/>: a statement that no post came of it.
+    /// earlier request by the same user has no known outcome, so this one repeats it. Content gives a post only to the user
+    /// who asked for it, so another user's retry needs <paramref name="abandonEarlier"/>: a statement that no post came of
+    /// the earlier request.
     /// </summary>
     public bool BeginDraft(string by, DateTimeOffset now, TimeSpan lease, bool abandonEarlier)
     {
@@ -135,11 +145,26 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
                 "the post if it was made; or, after checking in Content that it was not, retry with abandonEarlier.");
 
         DraftBy = by;
-        if (!earlier) DraftStartedAt = now;
+        if (!earlier)
+        {
+            DraftStartedAt = now;
+            DraftKeyed = true;
+        }
         DraftLeaseUntil = now + lease;
         Touch(now);
         return earlier;
     }
+
+    /// <summary>
+    /// Content's idempotency key for the claimed request: the same for every repeat, another one whenever a new post is
+    /// wanted. That is per project, per approval, and per moderator, since another moderator who abandons an earlier request
+    /// asks for a new post (Content answers 409 to a user who repeats another user's key). The moderator's id is hashed,
+    /// which keeps the key within Content's 200 characters.
+    /// </summary>
+    public string DraftKey() =>
+        DraftBy is { } by
+            ? $"newsroom:project:{Id:N}:{ApprovalNumber}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(by)))}"
+            : throw new DomainException("No request for the draft post is claimed.");
 
     /// <summary>Content certainly made no post: the next request starts afresh.</summary>
     public void DraftNotMade(string error, DateTimeOffset now)
@@ -147,6 +172,7 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
         DraftBy = null;
         DraftStartedAt = null;
         DraftLeaseUntil = null;
+        DraftKeyed = false;
         DraftError = Cut(error);
         Touch(now);
     }
@@ -173,6 +199,7 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
         DraftBy = null;
         DraftStartedAt = null;
         DraftLeaseUntil = null;
+        DraftKeyed = false;
         DraftError = null;
         Touch(now);
         // A project killed while the request ran keeps the post's id, and starts no workflow.
