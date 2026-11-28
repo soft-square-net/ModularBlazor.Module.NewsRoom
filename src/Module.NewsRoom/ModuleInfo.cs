@@ -17,6 +17,11 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
     Permissions = new[] { "newsroom.propose" })]
 [assembly: MenuLink("queue", "Moderation queue", "newsroom/queue", Parent = "newsroom", Icon = "rule", Order = 20,
     Permissions = new[] { "newsroom.moderate" })]
+// The boards have addresses of their own, not under the lists': the menu marks a link by prefix.
+[assembly: MenuLink("moderation-board", "Moderation board", "newsroom/moderation-board", Parent = "newsroom", Icon = "view_kanban",
+    Order = 25, Permissions = new[] { "newsroom.moderate" })]
+[assembly: MenuLink("project-board", "Project board", "newsroom/project-board", Parent = "newsroom", Icon = "view_kanban",
+    Order = 35, Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
 [assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "article", Order = 30,
     Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
 [assembly: MenuLink("bindings", "Workflow bindings", "newsroom/admin/bindings", Parent = "newsroom", Icon = "account_tree", Order = 40,

@@ -64,7 +64,7 @@
         "tags": [
           "Proposals"
         ],
-        "summary": "The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first.",
+        "summary": "The moderation queue: submitted proposals (or another state) of the units the caller moderates, oldest first (recentFirst: last changed first).",
         "operationId": "NewsRoom_ListProposalQueue",
         "parameters": [
           {
@@ -98,6 +98,14 @@
               "type": "integer",
               "format": "int32",
               "default": 20
+            }
+          },
+          {
+            "name": "recentFirst",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],
@@ -440,7 +448,7 @@
         "tags": [
           "Projects"
         ],
-        "summary": "The post projects the caller may see, filtered by state, proposal, post or unit.",
+        "summary": "The post projects the caller may see, filtered by state, proposal, post or unit (recentFirst: last changed first).",
         "operationId": "NewsRoom_ListProjects",
         "parameters": [
           {
@@ -490,6 +498,14 @@
               "type": "integer",
               "format": "int32",
               "default": 20
+            }
+          },
+          {
+            "name": "recentFirst",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
             }
           }
         ],

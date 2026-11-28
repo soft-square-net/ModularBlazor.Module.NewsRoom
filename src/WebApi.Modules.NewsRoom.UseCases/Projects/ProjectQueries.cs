@@ -14,9 +14,11 @@ public sealed record GetProjectQuery(Guid Id) : IQuery<Result<ProjectDto>>;
 /// <summary>The proposal a project came from, with its form values, for whoever may read the project.</summary>
 public sealed record GetProjectProposalQuery(Guid Id) : IQuery<Result<ProposalDto>>;
 
-/// <summary>One page of the projects the caller may see, newest first.</summary>
+/// <summary>
+/// One page of the projects the caller may see, newest first; with <c>RecentFirst</c>, the last changed first.
+/// </summary>
 public sealed record ListProjectsQuery(string? State = null, int? ProposalId = null, int? PostId = null, Guid? UnitId = null,
-    int Page = 1, int PageSize = 20) : IQuery<Result<ProjectPage>>;
+    int Page = 1, int PageSize = 20, bool RecentFirst = false) : IQuery<Result<ProjectPage>>;
 
 public sealed class GetProjectHandler(IReadRepository<PostProject> projects, ProjectAccess access, ProjectViews views)
     : IQueryHandler<GetProjectQuery, Result<ProjectDto>>
@@ -62,7 +64,7 @@ public sealed class ListProjectsHandler(IReadRepository<PostProject> projects, P
         }
 
         var filter = new ProjectFilter(state, query.ProposalId, query.PostId, query.UnitId is { } unit ? UnitPaths.Id(unit) : null);
-        var spec = new ProjectListSpec(filter, await access.VisibilityAsync(ct), query.Page, query.PageSize);
+        var spec = new ProjectListSpec(filter, await access.VisibilityAsync(ct), query.Page, query.PageSize, query.RecentFirst);
         var items = await projects.ListAsync(spec, ct);
         var total = await projects.CountAsync(spec, ct); // counts without the paging
         return new ProjectPage(await views.OfAsync(items, ct), query.Page, query.PageSize, total);

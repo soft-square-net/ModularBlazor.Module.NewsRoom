@@ -9,9 +9,26 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
 /// <summary>A project as the platform's work-item contract sees it: <c>newsroom:project:{id}</c>, assigned to its Section.</summary>
 public static class ProjectWorkItem
 {
+    /// <summary>
+    /// What the manifest declares for "My work": the project's page, and the states in which it needs no more work. Only
+    /// the two final states are closed: a Scheduled project can still be unscheduled back to the desk, or sent back to the
+    /// moderator.
+    /// <para>NewsRoom never deletes a project (a killed one stays, closed), so it publishes no work-item-removed. Whatever
+    /// comes to delete one has to publish it in the same save.</para>
+    /// </summary>
+    public static WorkItemTypeDefinition Type { get; } = new(NewsRoomWorkItems.Project)
+    {
+        PagePattern = "newsroom/projects/{id}",
+        ClosedStates = [ProjectStates.Published, ProjectStates.Killed]
+    };
+
     public static WorkItemSnapshot Of(ProjectSnapshot p) =>
         new(new WorkItemRef(NewsRoomWorkItems.Module, NewsRoomWorkItems.Project, p.ProjectId.ToString("D")), p.Title,
-            p.State.ToString(), WorkItemAssignee.Unit(UnitPaths.Id(p.SectionId)), null, UnitPaths.Id(p.SectionId));
+            p.State.ToString(), WorkItemAssignee.Unit(UnitPaths.Id(p.SectionId)), null, UnitPaths.Id(p.SectionId))
+        {
+            // The project's version grows with every change, so a consumer need not trust the replicas' clocks.
+            Sequence = p.Version
+        };
 }
 
 /// <summary>

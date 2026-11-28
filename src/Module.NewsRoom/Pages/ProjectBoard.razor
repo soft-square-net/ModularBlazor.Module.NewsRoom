@@ -1,0 +1,123 @@
+@page "/newsroom/project-board"
+@using soft.square.net.ModularBlazor.Abstractions.Users
+@inherits NewsRoomPageBase
+@inject IUserNameService UserNames
+
+@*
+  The post projects the caller may see, in a column per state, filtered by unit (a project of the unit's Section or of a
+  proposal filed there). It reads the project list's API once per column, so it shows exactly what the list would. A card
+  opens the project's page, where the actions are. A project has no deadline, so the cards show none.
+*@
+
+<PageHeader Title="@L["Project board"]" />
+
+<div class="mud-container mud-container-maxwidth-false nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["The post projects you may see, by state."]</p>
+    <a class="nr-link" href="newsroom/projects">@L["Post projects"]</a>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  <div class="nr-filters">
+    <div class="mud-input-control">
+      <label class="mud-input-label" for="nr-board-unit">@L["Unit"]</label>
+      <UnitSelect Id="nr-board-unit" Names="Names" Units="Names.Units.Where(u => u.InTenant)" Value="_unit"
+                  ValueChanged="FilterAsync" Empty="@L["Any unit"]" />
+    </div>
+  </div>
+
+  @if (_board.Columns.Count == 0)
+  {
+    @if (Busy)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@L["Loading…"]</p>
+    }
+  }
+  else
+  {
+    <Board TItem="ProjectDto" Label="@L["Project board"]" Columns="_board.Columns" StateText="state => L[ProjectStateText.Of(state)]"
+           ItemKey="p => p.Id" More="MoreAsync" L="L">
+      <Card Context="p">
+        <a class="nr-link nr-card-title" href="newsroom/projects/@p.Id"><bdi>@p.Title</bdi></a>
+        <dl class="nr-card-facts">
+          <dt>@L["Section"]</dt>
+          <dd><bdi>@UnitName(p.SectionId)</bdi></dd>
+          <dt>@L["Post kind"]</dt>
+          <dd><bdi>@Names.Kind(p.PostKind)</bdi></dd>
+          <dt>@L["Author"]</dt>
+          <dd><bdi>@Person(p.ProposalAuthorId)</bdi></dd>
+          <dt>@L["Approved by"]</dt>
+          <dd><bdi>@Person(p.ApprovedBy)</bdi></dd>
+          <dt>@L["Updated"]</dt>
+          <dd><bdi dir="ltr">@When(p.UpdatedAt)</bdi></dd>
+        </dl>
+        @if (p.StateReason is { Length: > 0 } reason)
+        {
+          <p class="nr-card-note">@L["Reason:"] <bdi>@reason</bdi></p>
+        }
+        @if (p.SetupError is not null)
+        {
+          <p class="nr-card-note nr-warning">@L["Setup error: no workflow is bound."]</p>
+        }
+        @if (p.PostId is null && p.DraftPending)
+        {
+          <p class="nr-card-note nr-warning">@L["The draft post's outcome is unknown."]</p>
+        }
+        else if (p.PostId is null && p.DraftError is not null)
+        {
+          <p class="nr-card-note nr-error">@L["The draft post could not be made."]</p>
+        }
+      </Card>
+    </Board>
+  }
+</div>
+
+@code {
+  private readonly BoardData<ProjectDto> _board = new(Boards.Projects, p => p.Id);
+  private readonly People _people = new();
+  private Guid? _unit;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Kinds);
+      await LoadAsync();
+    });
+    await WatchBoardsAsync(Access.Boards(Names.Units));
+  }
+
+  private async Task LoadAsync()
+  {
+    var applied = await _board.LoadAsync(async (column, page) =>
+    {
+      var found = await Api.ListProjectsAsync(state: column.State, unitId: _unit, page: page, pageSize: Boards.PageSize,
+          recentFirst: column.RecentFirst);
+      return (found.Items.ToList(), found.Total);
+    });
+    if (applied)
+      _people.Set(await UserNames.ResolveAsync(
+          _board.Columns.SelectMany(c => c.Items).SelectMany(p => new[] { p.ProposalAuthorId, p.ApprovedBy })));
+  }
+
+  private string Person(string? userId) => _people.Of(userId, L["Unknown user"]);
+
+  private string UnitName(Guid id) => Names.KnowsUnit(id) ? Names.Unit(id) : L["Unknown unit"];
+
+  private Task FilterAsync(Guid? unit)
+  {
+    _unit = unit;
+    _board.Reset();
+    return RunAsync(LoadAsync);
+  }
+
+  private Task MoreAsync(string state)
+  {
+    _board.More(state);
+    return RunAsync(LoadAsync);
+  }
+
+  protected override Task OnBoardChangedAsync() => RunAsync(LoadAsync);
+}

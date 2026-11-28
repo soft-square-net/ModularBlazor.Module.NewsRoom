@@ -10,9 +10,10 @@ public sealed class List : IEndpoint
             .RequirePermission(NewsRoomPermissions.Workflow, NewsRoomPermissions.Moderate, NewsRoomPermissions.Projects,
                 NewsRoomPermissions.Propose)
             .WithName("NewsRoom_ListProjects")
-            .WithSummary("The post projects the caller may see, filtered by state, proposal, post or unit.");
+            .WithSummary("The post projects the caller may see, filtered by state, proposal, post or unit (recentFirst: last changed first).");
 
     private static async Task<Results<Ok<ProjectPage>, ProblemHttpResult>> HandleAsync(ISender sender, CancellationToken ct,
-        string? state = null, int? proposalId = null, int? postId = null, Guid? unitId = null, int page = 1, int pageSize = 20) =>
-        (await sender.Send(new ListProjectsQuery(state, proposalId, postId, unitId, page, pageSize), ct)).ToOkResult();
+        string? state = null, int? proposalId = null, int? postId = null, Guid? unitId = null, int page = 1, int pageSize = 20,
+        bool recentFirst = false) =>
+        (await sender.Send(new ListProjectsQuery(state, proposalId, postId, unitId, page, pageSize, recentFirst), ct)).ToOkResult();
 }

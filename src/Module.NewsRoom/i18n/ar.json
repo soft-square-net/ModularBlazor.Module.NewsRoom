@@ -191,5 +191,15 @@
   "Unit names could not be read from Organization ({0}).": "تعذّرت قراءة أسماء الوحدات من وحدة المؤسسة ({0}).",
   "Category names could not be read from Contents ({0}).": "تعذّرت قراءة أسماء التصنيفات من المحتويات ({0}).",
   "Post kinds could not be read from DynamicFields ({0}).": "تعذّرت قراءة أنواع المنشورات من DynamicFields ({0}).",
-  "The proposal is not valid yet: see the marked values.": "المقترح غير صالح بعد: راجع القيم المؤشَّر عليها."
+  "The proposal is not valid yet: see the marked values.": "المقترح غير صالح بعد: راجع القيم المؤشَّر عليها.",
+  "Moderation board": "لوحة المراجعة",
+  "Project board": "لوحة المشاريع",
+  "The proposals of the units you moderate, by state.": "مقترحات الوحدات التي تراجعها، حسب الحالة.",
+  "The post projects you may see, by state.": "مشاريع المنشورات التي يمكنك رؤيتها، حسب الحالة.",
+  "Nothing here.": "لا يوجد شيء هنا.",
+  "{0} of {1} shown": "المعروض {0} من {1}",
+  "Show more": "عرض المزيد",
+  "Unknown user": "مستخدم غير معروف",
+  "Unknown unit": "وحدة غير معروفة",
+  "Unknown category": "تصنيف غير معروف"
 }
