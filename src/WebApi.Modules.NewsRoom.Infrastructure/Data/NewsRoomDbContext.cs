@@ -3,7 +3,10 @@ using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.RoutingAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.Workload;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
@@ -26,6 +29,17 @@ public sealed class NewsRoomDbContext(DbContextOptions<NewsRoomDbContext> option
     public DbSet<Proposal> Proposals => Set<Proposal>();
 
     public DbSet<PostProject> Projects => Set<PostProject>();
+
+    public DbSet<WorkflowBinding> Bindings => Set<WorkflowBinding>();
+
+    public DbSet<RoutingRule> RoutingRules => Set<RoutingRule>();
+
+    /// <summary>The workload read model: every module's work items, Shifts' shifts and their attendance.</summary>
+    public DbSet<WorkItemRecord> WorkItems => Set<WorkItemRecord>();
+
+    public DbSet<ShiftRecord> Shifts => Set<ShiftRecord>();
+
+    public DbSet<ShiftAttendance> Attendance => Set<ShiftAttendance>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

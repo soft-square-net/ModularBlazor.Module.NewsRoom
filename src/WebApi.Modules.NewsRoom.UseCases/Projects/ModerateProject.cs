@@ -23,7 +23,7 @@ public sealed record KillProjectCommand(Guid Id, int Version, string? Reason) : 
 public sealed record DraftProjectPostCommand(Guid Id, int Version, bool AbandonEarlier) : ICommand<Result<ProjectDto>>;
 
 public sealed class FixProjectHandler(IRepository<PostProject> projects, ProjectAccess access, ProjectChoices choices,
-    IContentPosts content, IProjectSaves saves, TimeProvider clock, ILogger<FixProjectHandler> log)
+    IContentPosts content, IProjectSaves saves, ProjectViews views, TimeProvider clock, ILogger<FixProjectHandler> log)
     : ICommandHandler<FixProjectCommand, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(FixProjectCommand command, CancellationToken ct)
@@ -51,7 +51,7 @@ public sealed class FixProjectHandler(IRepository<PostProject> projects, Project
         {
             project.Fix(choice.Value.PostKind, choice.Value.SectionId, choice.Value.SectionPath, choice.Value.Categories,
                 access.UserId!, command.Note, clock.GetUtcNow());
-            if (await saves.TrySaveAsync(project, ct)) return ProjectDto.From(project);
+            if (await saves.TrySaveAsync(project, ct)) return await views.OfAsync(project, ct);
             project = await projects.FirstOrDefaultAsync(new ProjectByIdSpec(command.Id), ct);
             if (attempt >= 2 || project is null || project.State != state || project.ApprovalNumber != approval)
                 return Result<ProjectDto>.Conflict(ProjectResults.Raced);
@@ -85,7 +85,7 @@ public sealed class FixProjectHandler(IRepository<PostProject> projects, Project
     }
 }
 
-public sealed class KillProjectHandler(IRepository<PostProject> projects, ProjectAccess access, TimeProvider clock)
+public sealed class KillProjectHandler(IRepository<PostProject> projects, ProjectAccess access, ProjectViews views, TimeProvider clock)
     : ICommandHandler<KillProjectCommand, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(KillProjectCommand command, CancellationToken ct)
@@ -97,11 +97,12 @@ public sealed class KillProjectHandler(IRepository<PostProject> projects, Projec
 
         loaded.Value.Kill(access.UserId!, command.Reason, clock.GetUtcNow());
         await projects.UpdateAsync(loaded.Value, ct);
-        return ProjectDto.From(loaded.Value);
+        return await views.OfAsync(loaded.Value, ct);
     }
 }
 
-public sealed class DraftProjectPostHandler(IRepository<PostProject> projects, ProjectAccess access, DraftPosts drafts)
+public sealed class DraftProjectPostHandler(IRepository<PostProject> projects, ProjectAccess access, DraftPosts drafts,
+    ProjectViews views)
     : ICommandHandler<DraftProjectPostCommand, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(DraftProjectPostCommand command, CancellationToken ct)
@@ -110,10 +111,10 @@ public sealed class DraftProjectPostHandler(IRepository<PostProject> projects, P
         // With the draft already there, a repeated request answers with it, whatever version it read.
         if (loaded.Status == ResultStatus.Conflict
             && await projects.FirstOrDefaultAsync(new ProjectByIdSpec(command.Id), ct) is { PostId: not null } done)
-            return ProjectDto.From(done);
+            return await views.OfAsync(done, ct);
         if (!loaded.IsSuccess) return loaded.Map(_ => default(ProjectDto)!);
 
         var made = await drafts.CreateAsync(loaded.Value, access.UserId!, command.AbandonEarlier, ct);
-        return made.Map(ProjectDto.From);
+        return made.IsSuccess ? await views.OfAsync(made.Value, ct) : made.Map(ProjectDto.From);
     }
 }

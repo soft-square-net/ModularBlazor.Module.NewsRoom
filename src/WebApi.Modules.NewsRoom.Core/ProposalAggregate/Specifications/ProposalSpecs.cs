@@ -56,6 +56,12 @@ public sealed class ProposalQueueSpec : Specification<Proposal>
     }
 }
 
+/// <summary>A proposal filed with a unit on its path, untracked.</summary>
+public sealed class AnyProposalUnderSpec : Specification<Proposal>
+{
+    public AnyProposalUnderSpec(string unitId) => Query.Where(p => p.UnitPath.Contains(unitId)).OrderBy(p => p.Id).AsNoTracking();
+}
+
 /// <summary>The proposals at or below a unit path, tracked: what a unit move rebases.</summary>
 public sealed class ProposalsInUnitTreeSpec : Specification<Proposal>
 {

@@ -7,8 +7,9 @@ members propose stories, moderators of their organization unit decide on them, a
 projects. It is built on platform **1.0.0-preview.8**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
-**What is here now:** proposals, the moderator's decision, and post projects up to publication, with the API the
-workflow service uses. Workflow bindings and routing, and the full client, come in later pull requests.
+**What is here now:** proposals, the moderator's decision, post projects up to publication, workflow bindings,
+routing rules, the workload read model, live topics, and the API the workflow service uses. The full client comes in a
+later pull request.
 
 ## Proposals
 
@@ -124,6 +125,72 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 | `POST /projects/{id}/kill` `{ version, reason }` | `newsroom.moderate` | Stop it for good |
 | `POST /projects/{id}/draft` `{ version, abandonEarlier }` | `newsroom.moderate` | Make the missing draft post (200 if it exists) |
 
+## Workflow bindings and routing
+
+A **binding** says which workflow definition (an id, and optionally a version; without one the latest published) runs
+for a **post kind** (the main workflow) or a **content kind** (its sub-workflow) on a unit. Units below inherit it until
+one has its own. A kind is a DynamicFields field key, matched exactly; there is no binding for "every kind". NewsRoom
+does not check that the definition exists.
+
+A project whose post kind has no binding on its Section or above is a **setup error**: `setupError` on the project says
+so (worked out on every read, never for a final project), and `GET /projects/{id}/workflow` answers 409. When such an
+approved project with a draft post gains a binding (one is created, or its unit moves under one), NewsRoom publishes
+`newsroom.project-binding-available.v1`, so the workflow can still start.
+
+A **routing rule** says which unit makes a content kind (`*`: any kind): a specific unit, or a unit with a tag. The
+kind's own rules are tried before the `*` ones, each group by `order`, then by id. A tag rule takes the first tagged unit,
+by path, that serves one of the content's categories. Linked tenants are not supported yet. Routing rules are the
+tenant's as a whole.
+
+**Section suggestions** help a moderator approve: the Sections that serve some of the categories, those listing the most
+first, a Section holding `*` after those that list one.
+
+| Method and route (under `/api/newsroom`) | Permission | What it does |
+| --- | --- | --- |
+| `GET /bindings?kindType=&kind=&unitId=` | `newsroom.manage` | The bindings of the units the caller manages |
+| `POST /bindings` `{ kindType, kind, unitId, definitionId, definitionVersion }` | `newsroom.manage` on the unit | Bind: 201 |
+| `PUT /bindings/{id}` `{ version, definitionId, definitionVersion }` | `newsroom.manage` on the unit | Change what runs |
+| `DELETE /bindings/{id}?version=` | `newsroom.manage` on the unit | Unbind |
+| `GET /bindings/resolve?kindType=&kind=&unitId=` | `newsroom.workflow` or `newsroom.manage` | What applies on a unit; 409 when nothing |
+| `GET /projects/{id}/workflow` | any signed-in user who may see the project | Its main workflow; 409 when nothing |
+| `GET /routing-rules`, `POST /routing-rules`, `PUT /routing-rules/{id}`, `DELETE /routing-rules/{id}?version=` | `newsroom.manage` tenant-wide | Manage the rules `{ contentKind, unitId or unitTag, order }` |
+| `POST /routing/route` `{ contentKind, categories }` | `newsroom.workflow` or `newsroom.manage` | `{ unitId, unitPath, ruleId }`, all null when no rule leads to a unit |
+| `GET /sections/suggestions?categories=&postKind=` | `newsroom.moderate` | The Sections that could produce it |
+
+## Workload
+
+NewsRoom keeps a **read model** of who is checked in (from `shifts.*` events) and how many items each person has open
+(from every module's work-item events). An item is open when a person is its assignee, it is not a deleted or archived
+content, and its `module:state` is not in `NewsRoom:ClosedWorkItemStates`.
+
+These events have no versions and may arrive late, twice or in any order, so each change is applied with the time it
+happened: the newest snapshot of a shift wins, the latest check-in and check-out are both kept, a work item keeps its
+newest state, and an ended or cancelled shift stays closed. A shift whose end never arrives stops counting
+`NewsRoom:StaleAttendanceHours` after its planned end. The model trails its owners by the delivery delay.
+
+**Reconcile** (`POST /workload/reconcile`) reads Shifts (shifts from 2 days ago to 1 day ahead) and Content (the
+contents assigned to each person it knows of) again, as the caller. Use it after installing NewsRoom into a running
+deployment, or when events were lost. By default it only adds and corrects. With `prune=true` it also closes shifts and
+removes content assignments that are no longer listed. Use that **only as a user who can see every shift and content**:
+what the caller may not see looks the same as what is gone. Work items of other modules cannot be rebuilt: they return
+with their next event.
+
+| Method and route (under `/api/newsroom`) | Permission | What it does |
+| --- | --- | --- |
+| `POST /workload/query` `{ userIds }` | `newsroom.workflow` or `newsroom.manage` | Open items of up to 200 people |
+| `GET /workload?unitId=` | `newsroom.workflow`, `newsroom.manage` or `newsroom.moderate` on the unit | Who is checked in to its shifts, least loaded first |
+| `POST /workload/reconcile?prune=` | `newsroom.manage` tenant-wide | Rebuild from Shifts and Content |
+
+## Live updates
+
+Boards are told that something changed, without any content: `newsroom.proposal.changed` and
+`newsroom.project.changed`, with `{ id, state, version, unitId }`. Each goes to `newsroom:board:{32-digit unit id}` for the
+unit and every unit above it, and to the platform's `unit:{id}` topics of the same units (a project: its Section and its
+proposal's unit). Drafts send nothing. A board is open to `newsroom.moderate`, `newsroom.projects`, `newsroom.workflow`
+or `newsroom.manage` on its unit or above. A board with nothing stored under its unit yet opens only to a grant on that
+unit itself (or tenant-wide). The names are in `NewsRoomLive` in the contracts package. Delivery is best effort: a client
+reloads through the API.
+
 ## Permissions
 
 | Permission | For |
@@ -131,8 +198,8 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 | `newsroom.propose` | Writing and submitting proposals |
 | `newsroom.moderate` | Approving, returning and cancelling proposals; fixing and killing projects |
 | `newsroom.projects` | Following post projects |
-| `newsroom.workflow` | The workflow service: reading projects and their proposals (never drafts), reporting project states |
-| `newsroom.manage` | Workflow bindings and routing rules (not used yet) |
+| `newsroom.workflow` | The workflow service: reading projects and their proposals (never drafts), reporting project states, asking for bindings, routing and workload |
+| `newsroom.manage` | Workflow bindings on its units; tenant-wide, also routing rules and reconciling the workload |
 
 A grant is tenant-wide or on a unit scope (`unit:{id}`), which covers the unit and every unit below it. The endpoints
 require the permission in some scope (the project reads need only a signed-in user); the use cases check it on the
@@ -157,11 +224,13 @@ body of `POST /api/dynamicfields/fields`, then publish version 1
 
 | Setting | Meaning |
 | --- | --- |
-| `NewsRoom:ApiBaseUrl` | The gateway's address, for DynamicFields (`/api/dynamicfields`), Organization (`/api/organization/local/units`) and Content (`/api/content`). Empty by default: creating, submitting and approving answer 503 |
+| `NewsRoom:ApiBaseUrl` | The gateway's address, for DynamicFields (`/api/dynamicfields`), Organization (`/api/organization/local/units`), Content (`/api/content`) and Shifts (`/api/shifts`, reconciliation only). Empty by default: creating, submitting and approving answer 503 |
 | `NewsRoom:MaxPageSize` | The largest page a list returns (default 100) |
 | `NewsRoom:MaxProjectsPerApproval` | The most posts one approval makes (default 10) |
 | `NewsRoom:SectionTypeKey` | The Organization unit type a project's unit must have (default `section`; empty: any unit) |
 | `NewsRoom:DraftLeaseSeconds` | How long a request for a draft post counts as under way (default 90; keep it above the 30 seconds a call to Content may take) |
+| `NewsRoom:ClosedWorkItemStates` | The `module:state` values that are no longer open work (default `content:accepted,newsroom:Published,newsroom:Killed`). Add a tenant pipeline's own final stages |
+| `NewsRoom:StaleAttendanceHours` | How long after its planned end a shift still counts as running when nothing said it ended (default 12) |
 
 The calls carry the caller's access token and tenant, so **authors also need `dynamicfields.read`**, and **moderators
 need `dynamicfields.read` and Content's author permission** in the categories they approve. Organization's local unit API
@@ -182,12 +251,16 @@ values are not in the events. Delivery is at least once, in no promised order.
 | `newsroom.project-approved.v1` | Once per project, when it is approved **and has its draft post**: a workflow starts from it | `ProjectApproved` |
 | `newsroom.project-reapproved.v1` | A moderator approved it again after `NeedsModeration` | `ProjectApproved` |
 | `newsroom.project-state-changed.v1` | Every change of state, the creation included | `ProjectStateChanged` |
+| `newsroom.project-binding-available.v1` | An approved project with a draft that had no workflow binding has one now: start its workflow as on `project-approved` | `ProjectApproved` |
+| `newsroom.project-details-changed.v1` | Its kind, Section or categories changed while its state did not | `ProjectDetailsChanged` |
 | `newsroom.work-item-assigned.v1` | A project got its Section, or another one | the platform's `WorkItemAssigned` |
 | `newsroom.work-item-state-changed.v1` | A project's state changed (not at creation) | the platform's `WorkItemStateChanged` |
 
 A project's work item is `WorkItemRef("newsroom", "project", id)`, assigned to its Section.
 
-NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1` and `content.post-categories-changed.v1`.
+NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1`, `content.post-categories-changed.v1`,
+`content.content-deleted.v1`, `content.content-archived.v1`, `shifts.published/updated/cancelled/checked-in/checked-out/ended/section-moved.v1`,
+every module's `work-item-assigned.v1` and `work-item-state-changed.v1`, and its own events (for the live boards).
 
 ## Client
 
@@ -198,9 +271,9 @@ Arabic. Writing, submitting, the moderation queue and the projects have no pages
 
 ```
 src/NewsRoom.Contracts/                       the public contract: the newsroom.* event records (a NuGet package)
-src/WebApi.Modules.NewsRoom.Core/             the Proposal and PostProject aggregates, their domain events and specifications
+src/WebApi.Modules.NewsRoom.Core/             Proposal, PostProject, WorkflowBinding, RoutingRule and the workload records
 src/WebApi.Modules.NewsRoom.UseCases/         commands, queries and handlers; permissions, settings, the outbox and inbox handlers
-src/WebApi.Modules.NewsRoom.Infrastructure/   NewsRoomDbContext, migrations per engine, the DynamicFields, Organization and Content clients
+src/WebApi.Modules.NewsRoom.Infrastructure/   NewsRoomDbContext, migrations per engine, the DynamicFields, Organization, Content and Shifts clients
 src/WebApi.Modules.NewsRoom.Web/              entry assembly: manifest, route table, one endpoint class per route
 src/openapi/newsroom.json                     the OpenAPI document, exported from Web
 src/WebApi.Modules.NewsRoom.Client/           typed API client generated by NSwag: a hidden client module
@@ -267,7 +340,7 @@ The `dev` profile loads the module from its build output; `install` starts witho
 `acme-admin@modular.local` and `newsroom.propose` to `editor@modular.local` in tenant `acme`, and points
 `NewsRoom:ApiBaseUrl` at its WebApi.
 
-The playground does **not** include DynamicFields, Organization or Content. Install the first two to create and submit
+The playground does **not** include DynamicFields, Organization, Content or Shifts. Install the first two to create and submit
 proposals, and Content as well to approve them.
 
 ## Branches

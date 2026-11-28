@@ -19,8 +19,22 @@ public sealed class NewsRoomOptions
     public int DraftLeaseSeconds { get; set; } = 90;
 
     /// <summary>
+    /// The work-item states that are no longer anyone's open work, as <c>module:state</c>, comma separated. Every other
+    /// state of every module counts toward its assignee's workload.
+    /// </summary>
+    public string ClosedWorkItemStates { get; set; } = DefaultClosedWorkItemStates;
+
+    public const string DefaultClosedWorkItemStates = "content:accepted,newsroom:Published,newsroom:Killed";
+
+    /// <summary>How long after its planned end a shift still counts as running when nothing said that it ended.</summary>
+    public int StaleAttendanceHours { get; set; } = 12;
+
+    public IReadOnlyList<string> ClosedStateKeys() =>
+        (ClosedWorkItemStates ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
     /// The gateway's base address, for the calls to DynamicFields (the proposal form and the post kinds), Organization (the
-    /// units) and Content (the draft posts). The calls carry the caller's access token and tenant. Empty: they are all
+    /// units), Content (the draft posts and reconciliation) and Shifts (reconciliation). The calls carry the caller's access token and tenant. Empty: they are all
     /// unavailable, so creating, submitting and approving answer 503.
     /// </summary>
     public string ApiBaseUrl { get; set; } = "";

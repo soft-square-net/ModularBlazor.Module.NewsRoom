@@ -20,7 +20,7 @@ public static class NewsRoomPermissions
         new(Propose, "Write and submit proposals in the units it is granted on, and the units below them."),
         new(Moderate, "Approve, return and cancel the submitted proposals of the units it is granted on, and the units below them, and correct or kill the post projects they became."),
         new(Projects, "Follow the post projects of the units it is granted on, and the units below them."),
-        new(Manage, "Set up the newsroom: workflow bindings and routing rules (not used yet)."),
-        new(Workflow, "For the workflow service: read post projects and their proposals, and report each project's state. Grant it tenant-wide.")
+        new(Manage, "Set up the newsroom: the workflow bindings of the units it is granted on, and the units below them. Tenant-wide it also covers the routing rules and rebuilding the workload."),
+        new(Workflow, "For the workflow service: read post projects and their proposals, report each project's state, and ask which workflow, unit and workload apply. Grant it tenant-wide.")
     ];
 }

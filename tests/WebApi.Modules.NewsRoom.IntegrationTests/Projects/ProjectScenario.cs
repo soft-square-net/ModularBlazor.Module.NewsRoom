@@ -9,11 +9,15 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.Security;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.RoutingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.NewsRoom.IntegrationTests.Data;
+using soft.square.net.WebApi.Modules.NewsRoom.Testing;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Bindings;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Posts;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Proposals;
@@ -80,6 +84,11 @@ public sealed class ProjectScenario : IDisposable
         public IProjectSaves Saves => new ProjectSaves(Db);
         public ProposalAccess ProposalAccess => new(world.Scopes(), world.Units, NullLogger<ProposalAccess>.Instance);
         public ProjectAccess Access => new(ProposalAccess);
+        public EfRepository<WorkflowBinding> Bindings => new(Db);
+        public EfRepository<RoutingRule> Rules => new(Db);
+        public ProjectViews Views => new(Bindings);
+        public BindingAnnouncer Announcer => new(NewsRoomContexts.EventsFor(Db));
+        public WorkloadStore Workload => new(Db);
 
         public ProjectChoices Choices => new(world.Kinds, world.Content, world.Units,
             Microsoft.Extensions.Options.Options.Create(world.Options), NullLogger<ProjectChoices>.Instance);
@@ -123,7 +132,7 @@ public sealed class ProjectScenario : IDisposable
         new("post.news", section, categories.Length == 0 ? null : categories);
 
     public Task<Result<ApprovalDto>> ApproveAsync((int Id, int Version) proposal, params ApprovalLine[] lines) =>
-        RequestAsync(r => new ApproveProposalHandler(r.Proposals, r.Projects, r.ProposalAccess, r.Choices, r.Drafts,
+        RequestAsync(r => new ApproveProposalHandler(r.Proposals, r.Projects, r.ProposalAccess, r.Choices, r.Drafts, r.Views,
                 Microsoft.Extensions.Options.Options.Create(Options), Clock)
             .Handle(new ApproveProposalCommand(proposal.Id, proposal.Version, "Go", lines), Ct));
 
@@ -136,7 +145,7 @@ public sealed class ProjectScenario : IDisposable
     }
 
     public Task<Result<ProjectDto>> DraftAsync(Guid id, int version, bool abandon = false) =>
-        RequestAsync(r => new DraftProjectPostHandler(r.Projects, r.Access, r.Drafts)
+        RequestAsync(r => new DraftProjectPostHandler(r.Projects, r.Access, r.Drafts, r.Views)
             .Handle(new DraftProjectPostCommand(id, version, abandon), Ct));
 
     public async Task<Result<ProjectDto>> ReportAsync(Guid id, string state, int? approval = 1, string? reason = null, string user = "elsa")
@@ -145,19 +154,19 @@ public sealed class ProjectScenario : IDisposable
         User = user;
         try
         {
-            return await RequestAsync(r => new ReportProjectStateHandler(r.Projects, r.Access, r.Saves, Clock)
+            return await RequestAsync(r => new ReportProjectStateHandler(r.Projects, r.Access, r.Saves, r.Views, Clock)
                 .Handle(new ReportProjectStateCommand(id, state, approval, reason), Ct));
         }
         finally { User = before; }
     }
 
     public Task<Result<ProjectDto>> FixAsync(Guid id, int version, Guid? section = null, string[]? categories = null, string? kind = null) =>
-        RequestAsync(r => new FixProjectHandler(r.Projects, r.Access, r.Choices, Content, r.Saves, Clock,
+        RequestAsync(r => new FixProjectHandler(r.Projects, r.Access, r.Choices, Content, r.Saves, r.Views, Clock,
                 NullLogger<FixProjectHandler>.Instance)
             .Handle(new FixProjectCommand(id, version, kind, section, categories, null), Ct));
 
     public Task<Result<ProjectDto>> KillAsync(Guid id, int version, string? reason = "Overtaken") =>
-        RequestAsync(r => new KillProjectHandler(r.Projects, r.Access, Clock).Handle(new KillProjectCommand(id, version, reason), Ct));
+        RequestAsync(r => new KillProjectHandler(r.Projects, r.Access, r.Views, Clock).Handle(new KillProjectCommand(id, version, reason), Ct));
 
     public async Task<ProjectDto> ReadAsync(Guid id)
     {

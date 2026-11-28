@@ -738,6 +738,536 @@
           }
         }
       }
+    },
+    "/api/newsroom/projects/{id}/workflow": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "The project's main workflow.",
+        "operationId": "NewsRoom_GetProjectWorkflow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingResolution"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/bindings": {
+      "get": {
+        "tags": [
+          "Bindings"
+        ],
+        "summary": "The workflow bindings of the units the caller manages.",
+        "operationId": "NewsRoom_ListBindings",
+        "parameters": [
+          {
+            "name": "kindType",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BindingDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Bindings"
+        ],
+        "summary": "Binds a kind to a workflow on a unit.",
+        "operationId": "NewsRoom_CreateBinding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewBinding"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/bindings/resolve": {
+      "get": {
+        "tags": [
+          "Bindings"
+        ],
+        "summary": "The workflow that applies to a kind in a unit.",
+        "operationId": "NewsRoom_ResolveBinding",
+        "parameters": [
+          {
+            "name": "kindType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unitId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingResolution"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/bindings/{id}": {
+      "put": {
+        "tags": [
+          "Bindings"
+        ],
+        "summary": "Changes the workflow a binding runs.",
+        "operationId": "NewsRoom_UpdateBinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BindingChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BindingDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Bindings"
+        ],
+        "summary": "Removes a workflow binding.",
+        "operationId": "NewsRoom_DeleteBinding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/newsroom/routing-rules": {
+      "get": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Every routing rule, in the order they are tried.",
+        "operationId": "NewsRoom_ListRoutingRules",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoutingRuleDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Sends a content kind to a unit or a unit tag.",
+        "operationId": "NewsRoom_CreateRoutingRule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingRuleDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/routing-rules/{id}": {
+      "put": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Changes a routing rule.",
+        "operationId": "NewsRoom_UpdateRoutingRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoutingRuleDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "Removes a routing rule.",
+        "operationId": "NewsRoom_DeleteRoutingRule",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/newsroom/routing/route": {
+      "post": {
+        "tags": [
+          "Routing"
+        ],
+        "summary": "The unit that makes a content of a kind.",
+        "operationId": "NewsRoom_RouteContent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteResult"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/sections/suggestions": {
+      "get": {
+        "tags": [
+          "Sections"
+        ],
+        "summary": "The Sections that serve some of the categories.",
+        "operationId": "NewsRoom_SuggestSections",
+        "parameters": [
+          {
+            "name": "categories",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "postKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SectionSuggestion"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/workload/query": {
+      "post": {
+        "tags": [
+          "Workload"
+        ],
+        "summary": "How much open work each of these people has.",
+        "operationId": "NewsRoom_QueryWorkload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkloadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkloadCounts"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/workload": {
+      "get": {
+        "tags": [
+          "Workload"
+        ],
+        "summary": "Who is checked in now to a unit's shifts, and their open work.",
+        "operationId": "NewsRoom_GetUnitWorkload",
+        "parameters": [
+          {
+            "name": "unitId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitWorkload"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/workload/reconcile": {
+      "post": {
+        "tags": [
+          "Workload"
+        ],
+        "summary": "Brings the workload up to date from Shifts and Content.",
+        "operationId": "NewsRoom_ReconcileWorkload",
+        "parameters": [
+          {
+            "name": "prune",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReconcileReport"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -807,6 +1337,126 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "BindingChange": {
+        "required": [
+          "version",
+          "definitionId"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "definitionId": {
+            "type": "string"
+          },
+          "definitionVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "BindingDto": {
+        "required": [
+          "id",
+          "kindType",
+          "kind",
+          "unitId",
+          "unitPath",
+          "definitionId",
+          "definitionVersion",
+          "updatedBy",
+          "updatedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kindType": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "string"
+          },
+          "definitionVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BindingResolution": {
+        "required": [
+          "bindingId",
+          "kindType",
+          "kind",
+          "unitId",
+          "boundUnitId",
+          "definitionId",
+          "definitionVersion"
+        ],
+        "type": "object",
+        "properties": {
+          "bindingId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "kindType": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "boundUnitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "definitionId": {
+            "type": "string"
+          },
+          "definitionVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -904,6 +1554,37 @@
           }
         }
       },
+      "NewBinding": {
+        "required": [
+          "kindType",
+          "kind",
+          "unitId",
+          "definitionId"
+        ],
+        "type": "object",
+        "properties": {
+          "kindType": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "definitionId": {
+            "type": "string"
+          },
+          "definitionVersion": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "NewProposal": {
         "required": [
           "unitId",
@@ -926,6 +1607,35 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "NewRule": {
+        "required": [
+          "contentKind"
+        ],
+        "type": "object",
+        "properties": {
+          "contentKind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
           }
         }
       },
@@ -1082,6 +1792,12 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "setupError": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1330,6 +2046,43 @@
           }
         }
       },
+      "ReconcileReport": {
+        "required": [
+          "shiftsRead",
+          "shiftsClosed",
+          "usersRead",
+          "contentsRead",
+          "contentsRemoved",
+          "usersTruncated"
+        ],
+        "type": "object",
+        "properties": {
+          "shiftsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shiftsClosed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usersRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentsRemoved": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usersTruncated": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ReturnDecision": {
         "required": [
           "version",
@@ -1345,6 +2098,182 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        }
+      },
+      "RouteRequest": {
+        "required": [
+          "contentKind"
+        ],
+        "type": "object",
+        "properties": {
+          "contentKind": {
+            "type": "string"
+          },
+          "categories": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "RouteResult": {
+        "required": [
+          "unitId",
+          "unitPath",
+          "ruleId"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ruleId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RoutingRuleDto": {
+        "required": [
+          "id",
+          "contentKind",
+          "unitId",
+          "unitTag",
+          "order",
+          "updatedBy",
+          "updatedAt",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentKind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "RuleChange": {
+        "required": [
+          "version",
+          "contentKind"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "contentKind": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "unitTag": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32",
+            "default": 0
+          }
+        }
+      },
+      "SectionSuggestion": {
+        "required": [
+          "unitId",
+          "unitPath",
+          "nameEn",
+          "nameAr",
+          "matched",
+          "servesEveryCategory",
+          "hasBinding"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "unitPath": {
+            "type": "string"
+          },
+          "nameEn": {
+            "type": "string"
+          },
+          "nameAr": {
+            "type": "string"
+          },
+          "matched": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "servesEveryCategory": {
+            "type": "boolean"
+          },
+          "hasBinding": {
+            "type": [
+              "null",
+              "boolean"
             ]
           }
         }
@@ -1385,6 +2314,105 @@
             "format": "int32"
           }
         }
+      },
+      "UnitWorkload": {
+        "required": [
+          "unitId",
+          "people"
+        ],
+        "type": "object",
+        "properties": {
+          "unitId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkloadPerson"
+            }
+          }
+        }
+      },
+      "UserWorkload": {
+        "required": [
+          "userId",
+          "openItems"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "openItems": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WorkloadCounts": {
+        "required": [
+          "items"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserWorkload"
+            }
+          }
+        }
+      },
+      "WorkloadPerson": {
+        "required": [
+          "userId",
+          "roleKeys",
+          "shiftIds",
+          "checkedInAt",
+          "openItems"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "roleKeys": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shiftIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "checkedInAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "openItems": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "WorkloadRequest": {
+        "required": [
+          "userIds"
+        ],
+        "type": "object",
+        "properties": {
+          "userIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -1422,6 +2450,18 @@
     },
     {
       "name": "Projects"
+    },
+    {
+      "name": "Bindings"
+    },
+    {
+      "name": "Routing"
+    },
+    {
+      "name": "Sections"
+    },
+    {
+      "name": "Workload"
     }
   ]
 }

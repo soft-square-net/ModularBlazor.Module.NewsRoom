@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Forms;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Posts;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workload;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure;
 
@@ -13,7 +14,7 @@ public static class InfrastructureServiceExtensions
 {
     /// <summary>
     /// The module's data access, in the module's own container: the tenant DbContext, and through it
-    /// <c>IRepository&lt;T&gt;</c> / <c>IReadRepository&lt;T&gt;</c> for every aggregate root (Proposal, PostProject) and the
+    /// <c>IRepository&lt;T&gt;</c> / <c>IReadRepository&lt;T&gt;</c> for every aggregate root (Proposal, PostProject, WorkflowBinding, RoutingRule), the workload read model's store and the
     /// domain event dispatcher. The connection comes from the tenant, so there is no connection string here.
     /// <para>Integration events: <c>IIntegrationEvents</c> (publish through the outbox), the after-commit sender, the
     /// outbox sweeper and the inbox the host delivers subscribed events to. All in the module's container, so they stop
@@ -33,6 +34,10 @@ public static class InfrastructureServiceExtensions
         // Longer: creating a post is not repeated blindly, so a slow answer is worth waiting for.
         services.AddHttpClient<IContentPosts, ContentPostsApi>(client => client.Timeout = ContentPostsApi.Timeout);
         services.AddScoped<IProjectSaves, ProjectSaves>();
+        services.AddScoped<IWorkloadStore, WorkloadStore>();
+        // Only reconciliation reads Shifts and Content's lists.
+        services.AddHttpClient<IShiftsSource, ShiftsApiSource>(client => client.Timeout = TimeSpan.FromSeconds(30));
+        services.AddHttpClient<IContentAssignments, ContentAssignmentsApi>(client => client.Timeout = TimeSpan.FromSeconds(10));
         return services;
     }
 }

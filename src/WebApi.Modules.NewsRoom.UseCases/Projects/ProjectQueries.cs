@@ -18,12 +18,12 @@ public sealed record GetProjectProposalQuery(Guid Id) : IQuery<Result<ProposalDt
 public sealed record ListProjectsQuery(string? State = null, int? ProposalId = null, int? PostId = null, Guid? UnitId = null,
     int Page = 1, int PageSize = 20) : IQuery<Result<ProjectPage>>;
 
-public sealed class GetProjectHandler(IReadRepository<PostProject> projects, ProjectAccess access)
+public sealed class GetProjectHandler(IReadRepository<PostProject> projects, ProjectAccess access, ProjectViews views)
     : IQueryHandler<GetProjectQuery, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(GetProjectQuery query, CancellationToken ct) =>
         await projects.FirstOrDefaultAsync(new ProjectByIdSpec(query.Id), ct) is { } project && await access.CanSeeAsync(project, ct)
-            ? ProjectDto.From(project)
+            ? await views.OfAsync(project, ct)
             : Result<ProjectDto>.NotFound(ProjectResults.NotFoundMessage(query.Id));
 }
 
@@ -41,7 +41,8 @@ public sealed class GetProjectProposalHandler(IReadRepository<PostProject> proje
     }
 }
 
-public sealed class ListProjectsHandler(IReadRepository<PostProject> projects, ProjectAccess access, IOptions<NewsRoomOptions> options)
+public sealed class ListProjectsHandler(IReadRepository<PostProject> projects, ProjectAccess access, ProjectViews views,
+    IOptions<NewsRoomOptions> options)
     : IQueryHandler<ListProjectsQuery, Result<ProjectPage>>
 {
     public async ValueTask<Result<ProjectPage>> Handle(ListProjectsQuery query, CancellationToken ct)
@@ -64,6 +65,6 @@ public sealed class ListProjectsHandler(IReadRepository<PostProject> projects, P
         var spec = new ProjectListSpec(filter, await access.VisibilityAsync(ct), query.Page, query.PageSize);
         var items = await projects.ListAsync(spec, ct);
         var total = await projects.CountAsync(spec, ct); // counts without the paging
-        return new ProjectPage([.. items.Select(ProjectDto.From)], query.Page, query.PageSize, total);
+        return new ProjectPage(await views.OfAsync(items, ct), query.Page, query.PageSize, total);
     }
 }

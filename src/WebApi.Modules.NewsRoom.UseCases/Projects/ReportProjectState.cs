@@ -11,7 +11,7 @@ public sealed record ReportProjectStateCommand(Guid Id, string? State, int? Appr
     : ICommand<Result<ProjectDto>>;
 
 public sealed class ReportProjectStateHandler(IRepository<PostProject> projects, ProjectAccess access, IProjectSaves saves,
-    TimeProvider clock) : ICommandHandler<ReportProjectStateCommand, Result<ProjectDto>>
+    ProjectViews views, TimeProvider clock) : ICommandHandler<ReportProjectStateCommand, Result<ProjectDto>>
 {
     /// <summary>The states a workflow may report: Approved and Killed are a moderator's decisions.</summary>
     public static IReadOnlyList<ProjectState> Reportable { get; } =
@@ -42,13 +42,15 @@ public sealed class ReportProjectStateHandler(IRepository<PostProject> projects,
 
         try
         {
-            if (!project.Report(state, approval, command.Reason, me, clock.GetUtcNow())) return ProjectDto.From(project);
+            if (!project.Report(state, approval, command.Reason, me, clock.GetUtcNow())) return await views.OfAsync(project, ct);
         }
         catch (DomainException e)
         {
             return Result<ProjectDto>.Conflict(e.Message);
         }
-        return await saves.TrySaveAsync(project, ct) ? ProjectDto.From(project) : Result<ProjectDto>.Conflict(ProjectResults.Raced);
+        return await saves.TrySaveAsync(project, ct)
+            ? await views.OfAsync(project, ct)
+            : Result<ProjectDto>.Conflict(ProjectResults.Raced);
     }
 
     private static Result<ProjectDto> Invalid(string field, string message) =>

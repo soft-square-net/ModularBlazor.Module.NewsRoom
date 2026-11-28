@@ -139,7 +139,7 @@ public sealed class ProjectLifecycleTests : IDisposable
         async Task<Guid[]> ListAs(string user, ListProjectsQuery? query = null)
         {
             _world.User = user;
-            var page = await _world.RequestAsync(r => new ListProjectsHandler(r.Projects, r.Access,
+            var page = await _world.RequestAsync(r => new ListProjectsHandler(r.Projects, r.Access, r.Views,
                 Microsoft.Extensions.Options.Options.Create(_world.Options)).Handle(query ?? new ListProjectsQuery(), Ct));
             page.Value.Total.ShouldBe(page.Value.Items.Count);
             return [.. page.Value.Items.Select(p => p.Id).Order()];
@@ -151,7 +151,7 @@ public sealed class ProjectLifecycleTests : IDisposable
         (await ListAs("author")).ShouldBe(both);
         (await ListAs("follower")).ShouldBe([sport.Id]);
         _world.User = "moderator";
-        var second = await _world.RequestAsync(r => new ListProjectsHandler(r.Projects, r.Access,
+        var second = await _world.RequestAsync(r => new ListProjectsHandler(r.Projects, r.Access, r.Views,
             Microsoft.Extensions.Options.Options.Create(_world.Options)).Handle(new ListProjectsQuery(Page: 2, PageSize: 1), Ct));
         second.Value.Items.Count.ShouldBe(1);
         second.Value.Total.ShouldBe(2);
@@ -164,7 +164,7 @@ public sealed class ProjectLifecycleTests : IDisposable
         async Task<(ResultStatus Project, ResultStatus Proposal)> ReadAs(string user, Guid id)
         {
             _world.User = user;
-            var one = await _world.RequestAsync(r => new GetProjectHandler(r.Projects, r.Access).Handle(new GetProjectQuery(id), Ct));
+            var one = await _world.RequestAsync(r => new GetProjectHandler(r.Projects, r.Access, r.Views).Handle(new GetProjectQuery(id), Ct));
             var from = await _world.RequestAsync(r => new GetProjectProposalHandler(r.Projects, r.Proposals, r.Access)
                 .Handle(new GetProjectProposalQuery(id), Ct));
             return (one.Status, from.Status);
@@ -218,7 +218,12 @@ public sealed class ProjectLifecycleTests : IDisposable
         var stored = await _world.ReadAsync(project.Id);
         stored.Categories.ShouldBe(["sport", "economy"]);
         stored.State.ShouldBe("Approved");
-        (await _world.OutboxAsync()).Count.ShouldBe(events);
+        // No state changed, so the only event says what the project is now.
+        var published = await _world.OutboxAsync();
+        published.Count.ShouldBe(events + 1);
+        var details = published.Single(e => e.Type == NewsRoomEventTypes.ProjectDetailsChanged).DataAs<ProjectDetailsChanged>();
+        details.Categories.ShouldBe(["sport", "economy"]);
+        details.State.ShouldBe("Approved");
     }
 
     [Fact]
@@ -234,7 +239,9 @@ public sealed class ProjectLifecycleTests : IDisposable
                     new UnitMoved(Politics, Department, Department, Guid.Parse("11111111-1111-1111-1111-111111111111"),
                         PathOf(Politics), moved, 2), Contracts.Messaging.IntegrationEnvelope.JsonOptions));
             await new UnitMovedHandler(new EfRepository<Proposal>(db),
-                    new EfRepository<Core.PostProjectAggregate.PostProject>(db), NullLogger<UnitMovedHandler>.Instance)
+                    new EfRepository<Core.PostProjectAggregate.PostProject>(db),
+                    new EfRepository<Core.BindingAggregate.WorkflowBinding>(db), new Infrastructure.Data.WorkloadStore(db),
+                    new UseCases.Bindings.BindingAnnouncer(Testing.NewsRoomContexts.EventsFor(db)), NullLogger<UnitMovedHandler>.Instance)
                 .HandleAsync(envelope, Ct);
             await db.SaveChangesAsync(Ct);
         }
