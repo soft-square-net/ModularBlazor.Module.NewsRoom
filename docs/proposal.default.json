@@ -1,0 +1,16 @@
+{
+  "key": "proposal.default",
+  "draft": {
+    "title": "Story proposal",
+    "description": "NewsRoom's proposal form. Keep the title; add whatever else your newsroom asks of a story idea.",
+    "schemaType": "CreativeWork",
+    "canBeRoot": false,
+    "properties": [
+      { "key": "title", "label": "Title", "kind": "Text", "required": true, "schemaProperty": "headline", "maxLength": 300, "translatable": false },
+      { "key": "image", "label": "Image", "kind": "Asset", "required": false, "schemaProperty": "image", "accept": [ "image/*" ] },
+      { "key": "body", "label": "Body", "kind": "RichText", "required": false, "schemaProperty": "text", "translatable": false }
+    ],
+    "style": [],
+    "children": []
+  }
+}

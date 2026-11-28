@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Integration tests of Infrastructure: the NewsRoomDbContext mappings and the specifications against a real
+       relational database (SQLite in memory) with the outbox, and the HTTP calls to DynamicFields and Organization
+       against a fake gateway. -->
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="..\Shared\NewsRoomContexts.cs" Link="Shared\NewsRoomContexts.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.14" />
+    <!-- The host-shared data layer (EF Core, the platform repositories), which the module compiles against only. -->
+    <PackageReference Include="soft.square.net.WebApi.Data" Version="$(ModularBlazorPlatformVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.Infrastructure\WebApi.Modules.NewsRoom.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.UseCases\WebApi.Modules.NewsRoom.UseCases.csproj" />
+  </ItemGroup>
+
+</Project>
