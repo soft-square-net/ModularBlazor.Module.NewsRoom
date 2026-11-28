@@ -1,0 +1,3 @@
+<Project>
+  <!-- Stops the repository's module settings (assembly prefix, package versions) from applying to the demo app host. -->
+</Project>

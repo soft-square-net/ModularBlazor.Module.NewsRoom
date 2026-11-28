@@ -1,0 +1,23 @@
+<Project Sdk="Aspire.AppHost.Sdk/13.6.4">
+  <!-- NewsRoom walkthrough demo: the platform with a YARP gateway and the public site host. Run it with demo.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>newsroomdemo-apphost</UserSecretsId>
+    <!-- The folder with Platform and the Module.* repositories; demo.ps1 sets DEMO_REPOS. -->
+    <ReposRoot>$(DEMO_REPOS)</ReposRoot>
+    <ReposRoot Condition="'$(ReposRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..</ReposRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
+    <PackageReference Include="Aspire.Hosting.Yarp" Version="13.6.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(ReposRoot)\Platform\src\WebApi\WebApi\WebApi.csproj" />
+    <ProjectReference Include="$(ReposRoot)\Platform\src\WebApi\Identity\WebApi.Identity.Server\WebApi.Identity.Server.csproj" />
+    <ProjectReference Include="$(ReposRoot)\Platform\src\apps\blazor\ModularBlazor.BlzWebClient\ModularBlazor.BlzWebClient.csproj" />
+  </ItemGroup>
+</Project>
