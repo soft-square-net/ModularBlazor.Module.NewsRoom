@@ -1,21 +1,26 @@
 @page "/newsroom/proposals/new"
 @page "/newsroom/proposals/{Id:int}"
+@page "/newsroom/queue/{Id:int}"
 @inherits NewsRoomPageBase
 
 @*
   One proposal. Its author writes, saves and submits it (or edits a returned one and submits again, or deletes a draft);
   a moderator of its unit decides on a submitted one: approve into posts, return with a note, or cancel. Everyone else
   who may see it reads it. The API decides every time; the buttons only follow what it will say.
+  A moderator reads someone else's proposal under the queue's address, so the menu and the links back lead there.
 *@
 
 <PageHeader Title="@(_proposal is { } shown ? shown.Title ?? L["(no title)"].Value : Id is null ? L["New proposal"].Value : L["Loading…"].Value)" />
 
 <div class="mud-container nr-page">
   <nav class="nr-back">
-    <a class="nr-link" href="newsroom/proposals">@L["My proposals"]</a>
-    @if (Access.Anywhere(Perms.Moderate))
+    @* Only once the access and the proposal are read: until then it is not known where the reader belongs. *@
+    @if (_proposal is not null || (Id is null && _values is not null))
     {
-      <a class="nr-link" href="newsroom/queue">@L["Moderation queue"]</a>
+      @foreach (var link in ProposalPaths.Back(FromQueue, Access))
+      {
+        <a class="nr-link" href="@link.Href">@L[link.Title]</a>
+      }
     }
   </nav>
 
@@ -188,6 +193,8 @@
     ? new ProposalActions(false, false, false)
     : ProposalActions.For(_proposal.State, _proposal.AuthorId, _proposal.UnitPath, Access);
 
+  private bool FromQueue => Nav.ToBaseRelativePath(Nav.Uri).StartsWith(ProposalPaths.Queue + "/", StringComparison.OrdinalIgnoreCase);
+
   private bool Editable => _proposal is null ? Access.Anywhere(Perms.Propose) : Actions.CanEdit;
 
   protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -216,6 +223,11 @@
       else Blank();
       await LoadRelatedAsync();
     });
+    // Any other link (a notification, a bookmark) brings a moderator to their own address of it.
+    if (_proposal is { } read && !FromQueue && ProposalPaths.Moderates(read.AuthorId, read.UnitPath, Access))
+    {
+      Nav.NavigateTo(ProposalPaths.InQueue(read.Id), replace: true);
+    }
     await WatchAsync();
   }
 
@@ -364,7 +376,7 @@
   {
     if (_proposal is null) return;
     if (await RunAsync(() => Api.DeleteProposalAsync(_proposal.Id, _proposal.Version), L["Draft deleted."]))
-      Nav.NavigateTo("newsroom/proposals");
+      Nav.NavigateTo(FromQueue ? ProposalPaths.Queue : ProposalPaths.Mine);
   }
 
   private Task<bool> ApproveAsync() => RunAsync(async () =>

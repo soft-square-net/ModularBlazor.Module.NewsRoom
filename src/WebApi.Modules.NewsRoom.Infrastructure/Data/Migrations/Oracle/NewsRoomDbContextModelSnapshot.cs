@@ -211,6 +211,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("NVARCHAR2(64)");
 
+                    b.Property<bool>("PostScheduled")
+                        .HasColumnType("BOOLEAN");
+
                     b.Property<string>("ProposalAuthorId")
                         .IsRequired()
                         .HasMaxLength(128)

@@ -153,7 +153,7 @@
       <section class="mud-paper mud-elevation-1 nr-card">
         <h2 class="mud-typography mud-typography-h6">@L["The proposal"]</h2>
         <p>
-          <a class="nr-link" href="newsroom/proposals/@proposal.Id"><bdi>@(proposal.Title ?? L["(no title)"])</bdi></a>
+          <a class="nr-link" href="@ProposalPaths.Of(proposal.Id, proposal.AuthorId, proposal.UnitPath, Access)"><bdi>@(proposal.Title ?? L["(no title)"])</bdi></a>
           · <span title="@proposal.AuthorId"><bdi>@Names.Person(proposal.AuthorId)</bdi></span>
           · <bdi>@Names.UnitPathName(proposal.UnitId)</bdi>
         </p>

@@ -24,6 +24,36 @@ public class PageLogicTests
     ];
 
     [Fact]
+    public void A_proposal_s_moderator_reads_it_under_the_queue_and_its_author_under_their_own()
+    {
+        var moderator = Holding((Perms.Moderate, Politics), (Perms.Propose, Politics));
+
+        ProposalPaths.Of(7, "someone", PathOf(Newsroom, Politics), moderator).ShouldBe("newsroom/queue/7");
+        // Their own proposal, and one of a unit they do not moderate, are not the queue's.
+        ProposalPaths.Of(7, "me", PathOf(Newsroom, Politics), moderator).ShouldBe("newsroom/proposals/7");
+        ProposalPaths.Of(7, "someone", PathOf(Newsroom, Sport), moderator).ShouldBe("newsroom/proposals/7");
+    }
+
+    [Fact]
+    public void A_proposal_opened_from_the_queue_leads_back_to_the_queue_only()
+    {
+        var access = Holding((Perms.Moderate, Politics), (Perms.Propose, Politics));
+
+        ProposalPaths.Back(true, access).Select(l => l.Href).ShouldBe(["newsroom/queue"]);
+        ProposalPaths.Back(false, access).Select(l => l.Href).ShouldBe(["newsroom/proposals", "newsroom/queue"]);
+    }
+
+    [Fact]
+    public void My_proposals_is_linked_only_for_those_who_can_propose()
+    {
+        ProposalPaths.Back(false, Holding((Perms.Propose, Sport))).Select(l => l.Href).ShouldBe(["newsroom/proposals"]);
+        ProposalPaths.Back(false, Holding((Perms.Moderate, Sport))).Select(l => l.Href).ShouldBe(["newsroom/queue"]);
+        // Someone who follows a project to its proposal goes back to the projects.
+        ProposalPaths.Back(false, Holding((Perms.Projects, Sport))).Select(l => l.Href).ShouldBe(["newsroom/projects"]);
+        ProposalPaths.Back(true, Holding((Perms.Projects, Sport))).Select(l => l.Href).ShouldBe(["newsroom/projects"]);
+    }
+
+    [Fact]
     public void A_live_board_topic_is_the_contract_s() => LiveBoards.Topic(Politics).ShouldBe(NewsRoomLive.BoardTopic(Politics));
 
     [Fact]

@@ -324,18 +324,54 @@ public class PostProjectTests
     [Theory]
     [InlineData(ProjectState.Approved, "Published", ProjectState.Published)]
     [InlineData(ProjectState.NeedsModeration, "Published", ProjectState.Published)]
+    [InlineData(ProjectState.Approved, "Scheduled", ProjectState.Scheduled)]
     [InlineData(ProjectState.InProduction, "Scheduled", ProjectState.Scheduled)]
     [InlineData(ProjectState.ReadyForDesk, "Scheduled", ProjectState.Scheduled)]
     [InlineData(ProjectState.NeedsModeration, "Scheduled", ProjectState.NeedsModeration)]
     [InlineData(ProjectState.InProduction, "Submitted", ProjectState.InProduction)]
     [InlineData(ProjectState.Killed, "Published", ProjectState.Killed)]
-    public void ContentsPublicationIsFollowed(ProjectState from, string postState, ProjectState expected)
+    [InlineData(ProjectState.Killed, "Scheduled", ProjectState.Killed)]
+    [InlineData(ProjectState.Published, "Scheduled", ProjectState.Published)]
+    [InlineData(ProjectState.Scheduled, "Approved", ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Scheduled, "AwaitingDeskReapproval", ProjectState.ReadyForDesk)]
+    // Newer news can overtake the unschedule's: the post is already further along.
+    [InlineData(ProjectState.Scheduled, "Submitted", ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Scheduled, "InReview", ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Scheduled, "Returned", ProjectState.InProduction)]
+    [InlineData(ProjectState.Scheduled, null, ProjectState.Scheduled)]
+    [InlineData(ProjectState.NeedsModeration, "Approved", ProjectState.NeedsModeration)]
+    public void ContentsPublicationIsFollowed(ProjectState from, string? postState, ProjectState expected)
     {
         var project = In(from);
 
         project.ReflectPostState(postState, 5, "desk", Now).ShouldBe(expected != from);
 
         project.State.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void AScheduleTheProjectCannotFollowYetStillCountsAsAChange()
+    {
+        var project = In(ProjectState.NeedsModeration);
+        var version = project.Version;
+
+        project.ReflectPostState("Scheduled", 5, "desk", Now).ShouldBeFalse();
+
+        // A fix decided before the news must not be saved over it: the concurrency token moved, with no event.
+        project.Version.ShouldBeGreaterThan(version);
+        Raised(project).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AScheduleTakenBackBeforeTheFixLeavesTheProjectApproved()
+    {
+        var project = In(ProjectState.NeedsModeration);
+        project.ReflectPostState("Scheduled", 5, "desk", Now);
+        project.ReflectPostState("AwaitingDeskReapproval", 6, "desk", Now);
+
+        project.Fix("post.news", Unit, UnitPath, ["politics"], "moderator", null, Now);
+
+        project.State.ShouldBe(ProjectState.Approved);
     }
 
     [Fact]

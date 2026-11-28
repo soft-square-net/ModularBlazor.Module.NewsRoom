@@ -107,6 +107,8 @@ NeedsModeration -> Approved (the moderator's fix) | Killed
 Published, Killed: final
 ```
 
+These are the moves of the workflow and the moderator. The post's state in Content moves a project too (see below).
+
 - The **workflow service** reports `InProduction`, `NeedsModeration` (with a reason), `ReadyForDesk`, `Scheduled` and
   `Published`. Each report names the `approvalNumber` it is about, so a late one about an earlier approval answers 409.
   Reporting the current state again answers 200 and changes nothing.
@@ -120,8 +122,19 @@ Published, Killed: final
   ([Module.Elsa](https://github.com/soft-square-net/ModularBlazor.Module.Elsa), with `content.publish`) asks Content to
   cancel the schedule when it hears of the kill. That is **not guaranteed**: without the workflow service, if Content
   stays unavailable, or if the post falls due first, it is still published. Check the post in Content.
-- NewsRoom follows Content: a published post makes its project `Published`, a scheduled one `Scheduled` (from
-  `InProduction` or `ReadyForDesk`), and changed categories are copied to the project without changing its state.
+- NewsRoom follows Content, whatever order the news arrives in:
+  - A **published** post makes its project `Published`.
+  - A **scheduled** post makes its project `Scheduled`, from `Approved`, `InProduction` or `ReadyForDesk`. A project is
+    therefore never open for work while its post is scheduled, whether or not its workflow has started or reported
+    (ContentDesigner publishes a design only while the project is `InProduction`, `ReadyForDesk` or `Published`).
+    A project in `NeedsModeration` stays there, and goes on to `Scheduled` when the moderator's fix approves it while
+    the post is still scheduled. A workflow report of `InProduction` or `ReadyForDesk` for a `Scheduled` project answers
+    409, as for any state it cannot follow.
+  - A post **taken off the schedule** (unscheduled, or edited by the desk) moves its `Scheduled` project to
+    `ReadyForDesk`; a **returned** one to `InProduction`. This also applies to a project that never had a workflow.
+    Such a project gets none then: `project-binding-available` is sent only for `Approved` projects. NewsRoom changes
+    nothing in Content here; a workflow that waits on the post decides for itself what to do next.
+  - Changed **categories** are copied to the project without changing its state.
 
 A project is read by the moderators of its proposal's unit, the workflow, holders of `newsroom.projects` on its Section
 or proposal unit, and the proposal's author. For anyone else it answers **404**.
@@ -283,9 +296,10 @@ menu shows the entries the caller's permissions allow, and a page offers only th
 
 | Page (under `/newsroom`) | What it does |
 | --- | --- |
-| `/newsroom`, `/newsroom/proposals` | **My proposals**: states and the moderator's note |
+| `/newsroom`, `/newsroom/proposals` | **My proposals**: states and the moderator's note. In the menu only for holders of `newsroom.propose` |
 | `/newsroom/proposals/new`, `/newsroom/proposals/{id}` | The proposal form (the tenant's `proposal.default`), suggested categories, save draft, submit, delete a draft; problems by field. A moderator approves (1 to 10 posts), returns with a note, or cancels |
 | `/newsroom/queue` | **Moderation queue**, by state and unit |
+| `/newsroom/queue/{id}` | The same proposal page as its moderator reads it: the menu marks the queue, and the page links back there only. A link to `/newsroom/proposals/{id}` brings the moderator of someone else's proposal here |
 | `/newsroom/projects`, `/newsroom/projects/{id}` | **Post projects**: state, setup error, draft retry (or giving up on an unanswered request, after checking Content), correction, kill, the link to the post |
 | `/newsroom/admin/bindings` | Workflow bindings (`newsroom.manage`) |
 | `/newsroom/admin/routing` | Routing rules (`newsroom.manage` tenant-wide) |
