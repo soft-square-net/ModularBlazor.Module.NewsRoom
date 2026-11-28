@@ -1,4 +1,5 @@
 using Carter;
+using Access = soft.square.net.WebApi.Modules.NewsRoom.Web.Access;
 using Projects = soft.square.net.WebApi.Modules.NewsRoom.Web.Projects;
 using Proposals = soft.square.net.WebApi.Modules.NewsRoom.Web.Proposals;
 using Bindings = soft.square.net.WebApi.Modules.NewsRoom.Web.Bindings;
@@ -71,5 +72,9 @@ public sealed class NewsRoomRoutes : ICarterModule
         Workload.Query.Map(workload);
         Workload.GetByUnit.Map(workload);
         Workload.Reconcile.Map(workload);
+
+        var access = app.MapGroup("/access").WithTags("Access").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        Access.Mine.Map(access);
     }
 }

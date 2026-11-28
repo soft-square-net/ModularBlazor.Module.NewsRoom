@@ -1,0 +1,180 @@
+@page "/newsroom/admin/routing"
+@inherits NewsRoomPageBase
+
+@*
+  Where a content kind is sent: a unit, or the nearest unit that carries a tag. Rules are tried in order. Routing is the
+  newsroom's as a whole, so this needs newsroom.manage tenant-wide.
+*@
+
+<PageHeader Title="@L["Routing rules"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["Rules are tried in order; the content kind * matches every kind."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  @if (!Access.TenantWide(Perms.Manage))
+  {
+    <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["This page needs newsroom.manage for the whole organisation."])</p>
+  }
+  else
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@(_editing is null ? L["Add a rule"] : L["Change the rule"])</h2>
+      <div class="nr-grid">
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-rule-kind">@L["Content kind"] *</label>
+          <div class="mud-input-wrapper"><input id="nr-rule-kind" class="mud-input-slot" dir="ltr" @bind="_kind" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-rule-unit">@L["Send to the unit"]</label>
+          <UnitSelect Id="nr-rule-unit" Names="Names" Units="Names.Units.Where(u => u.InTenant)" Value="_unit"
+                      ValueChanged="v => _unit = v" Empty="@L["(by tag instead)"]" />
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-rule-tag">@L["or to a unit with the tag"]</label>
+          <div class="mud-input-wrapper"><input id="nr-rule-tag" class="mud-input-slot" dir="ltr" @bind="_tag" disabled="@(_unit is not null)" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-rule-order">@L["Order"]</label>
+          <div class="mud-input-wrapper"><input id="nr-rule-order" class="mud-input-slot" dir="ltr" type="number" @bind="_order" /></div>
+        </div>
+      </div>
+      <div class="nr-actions">
+        <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SaveAsync" disabled="@Busy">@L["Save"]</button>
+        @if (_editing is not null)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="Clear">@L["Back"]</button>
+        }
+      </div>
+    </section>
+
+    <section class="mud-paper mud-elevation-1 nr-card">
+      @if (_items.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["No routing rule yet."])</p>
+      }
+      else
+      {
+        <div class="nr-table-scroll">
+          <table class="nr-table">
+            <thead><tr><th>@L["Order"]</th><th>@L["Content kind"]</th><th>@L["Sent to"]</th><th>@L["Updated"]</th><th>@L["Actions"]</th></tr></thead>
+            <tbody>
+              @foreach (var r in _items)
+              {
+                <tr @key="r.Id">
+                  <td>@r.Order</td>
+                  <td><bdi dir="ltr">@r.ContentKind</bdi></td>
+                  <td>
+                    @if (r.UnitId is { } unit)
+                    {
+                      <bdi>@Names.UnitPathName(unit)</bdi>
+                    }
+                    else
+                    {
+                      <span>@L["The tag"] <bdi dir="ltr">@r.UnitTag</bdi></span>
+                    }
+                  </td>
+                  <td><bdi dir="ltr">@When(r.UpdatedAt)</bdi></td>
+                  <td class="nr-row-actions">
+                    @if (_deleting == r.Id)
+                    {
+                      <span class="nr-confirm" role="alert">
+                        @L["Remove this rule?"]
+                        <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" @onclick="() => DeleteAsync(r)" disabled="@Busy">@L["Remove"]</button>
+                        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => _deleting = null">@L["Keep it"]</button>
+                      </span>
+                    }
+                    else
+                    {
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => Edit(r)">@L["Change"]</button>
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-small" @onclick="() => _deleting = r.Id">@L["Remove"]</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@code {
+  private IReadOnlyList<RoutingRuleDto> _items = [];
+  private RoutingRuleDto? _editing;
+  private int? _deleting;
+  private string _kind = "";
+  private Guid? _unit;
+  private string _tag = "";
+  private int _order = 100;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units);
+      if (Access.TenantWide(Perms.Manage)) await LoadAsync();
+    });
+  }
+
+  private async Task LoadAsync() => _items = [.. await Api.ListRoutingRulesAsync()];
+
+  private void Edit(RoutingRuleDto rule)
+  {
+    _editing = rule;
+    _deleting = null;
+    _kind = rule.ContentKind;
+    _unit = rule.UnitId;
+    _tag = rule.UnitTag ?? "";
+    _order = rule.Order;
+  }
+
+  private void Clear()
+  {
+    _editing = null;
+    _kind = _tag = "";
+    _unit = null;
+    _order = 100;
+  }
+
+  private async Task SaveAsync()
+  {
+    var tag = _unit is not null || string.IsNullOrWhiteSpace(_tag) ? null : _tag.Trim();
+    var saved = await RunAsync(async () =>
+    {
+      if (_editing is { } rule)
+        await Api.UpdateRoutingRuleAsync(rule.Id,
+          new RuleChange { Version = rule.Version, ContentKind = _kind.Trim(), UnitId = _unit, UnitTag = tag, Order = _order });
+      else
+        await Api.CreateRoutingRuleAsync(new NewRule { ContentKind = _kind.Trim(), UnitId = _unit, UnitTag = tag, Order = _order });
+      Clear();
+      await LoadAsync();
+    }, L["Saved."]);
+    if (!saved && FailedStatus == 409) await RefreshAsync();
+  }
+
+  private async Task DeleteAsync(RoutingRuleDto rule)
+  {
+    var removed = await RunAsync(async () =>
+    {
+      await Api.DeleteRoutingRuleAsync(rule.Id, rule.Version);
+      if (_editing?.Id == rule.Id) Clear();
+      await LoadAsync();
+    }, L["Removed."]);
+    _deleting = null;
+    if (!removed) await RefreshAsync();
+  }
+
+  private async Task RefreshAsync()
+  {
+    var error = Error;
+    await RunAsync(LoadAsync);
+    if (_editing is { } editing && _items.FirstOrDefault(r => r.Id == editing.Id) is { } now) _editing = now;
+    Error = error;
+  }
+}

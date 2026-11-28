@@ -8,7 +8,8 @@ using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing;
 
 /// <summary>The Sections that could produce a post of these categories, for a moderator's approval.</summary>
-public sealed record SuggestSectionsQuery(IReadOnlyList<string>? Categories, string? PostKind)
+/// <param name="SectionId">A Section to answer about too, whether it serves a category or not.</param>
+public sealed record SuggestSectionsQuery(IReadOnlyList<string>? Categories, string? PostKind, Guid? SectionId = null)
     : IQuery<Result<IReadOnlyList<SectionSuggestion>>>;
 
 /// <summary>
@@ -37,17 +38,17 @@ public sealed class SuggestSectionsHandler(IReadRepository<WorkflowBinding> bind
         var kind = string.IsNullOrWhiteSpace(query.PostKind) ? null : query.PostKind.Trim();
         var bound = kind is null ? [] : await bindings.ListAsync(new BindingsOfKindSpec(BindingKind.Post, kind), ct);
         return Result.Success(Rank(tenant.Value, options.Value.SectionTypeKey, categories,
-            unit => kind is null ? null : WorkflowBinding.Nearest(bound, unit.Path) is not null));
+            unit => kind is null ? null : WorkflowBinding.Nearest(bound, unit.Path) is not null, query.SectionId));
     }
 
     /// <summary>Best first: the most listed categories, a wildcard Section after those that list one, then by path.</summary>
     public static IReadOnlyList<SectionSuggestion> Rank(IReadOnlyList<UnitInfo> units, string sectionTypeKey,
-        IReadOnlyList<string> categories, Func<UnitInfo, bool?> hasBinding) =>
+        IReadOnlyList<string> categories, Func<UnitInfo, bool?> hasBinding, Guid? alsoSection = null) =>
     [
         .. units.Where(u => sectionTypeKey.Length == 0 || string.Equals(u.TypeKey, sectionTypeKey, StringComparison.OrdinalIgnoreCase))
             .Select(u => (Unit: u, All: UnitCategories.IsAll(u.Categories ?? []),
                 Matched: categories.Where(c => u.Categories?.Contains(c, StringComparer.Ordinal) == true).ToList()))
-            .Where(s => s.All || s.Matched.Count > 0)
+            .Where(s => s.All || s.Matched.Count > 0 || s.Unit.Id == alsoSection)
             .OrderByDescending(s => s.Matched.Count).ThenBy(s => s.All).ThenBy(s => s.Unit.Path, StringComparer.Ordinal)
             .Select(s => new SectionSuggestion(s.Unit.Id, s.Unit.Path, s.Unit.NameEn ?? "", s.Unit.NameAr ?? "", s.Matched, s.All,
                 hasBinding(s.Unit)))

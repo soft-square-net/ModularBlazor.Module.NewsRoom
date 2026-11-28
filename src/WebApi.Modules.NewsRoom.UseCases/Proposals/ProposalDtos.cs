@@ -5,10 +5,12 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Proposals;
 
 /// <summary>A proposal in a list. <see cref="State"/> is Draft, Submitted, Returned, Approved or Cancelled.</summary>
 public sealed record ProposalSummaryDto(int Id, string? Title, string State, string AuthorId, Guid UnitId,
-    IReadOnlyList<string> SuggestedCategories, DateTimeOffset UpdatedAt, DateTimeOffset? SubmittedAt, int Version)
+    IReadOnlyList<string> SuggestedCategories, DateTimeOffset UpdatedAt, DateTimeOffset? SubmittedAt, int Version,
+    string? DecisionNote = null)
 {
     public static ProposalSummaryDto From(Proposal p) =>
-        new(p.Id, p.Title, p.State.ToString(), p.AuthorId, p.UnitId, p.SuggestedCategories, p.UpdatedAt, p.SubmittedAt, p.Version);
+        new(p.Id, p.Title, p.State.ToString(), p.AuthorId, p.UnitId, p.SuggestedCategories, p.UpdatedAt, p.SubmittedAt, p.Version,
+            p.DecisionNote);
 }
 
 /// <summary>

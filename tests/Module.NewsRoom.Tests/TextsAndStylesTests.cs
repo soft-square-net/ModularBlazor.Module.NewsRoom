@@ -16,7 +16,7 @@ public partial class TextsAndStylesTests
 {
     private static readonly string ModuleDir = Path.Combine(RepoRoot(), "src", "Module.NewsRoom");
 
-    private static string RepoRoot()
+    internal static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "ModularBlazor.Module.NewsRoom.slnx"))) return dir.FullName;
@@ -38,7 +38,7 @@ public partial class TextsAndStylesTests
         foreach (var file in Sources("*.razor").Concat(Sources("*.cs")))
             keys.AddRange(LocalizedText().Matches(File.ReadAllText(file)).Select(m => Regex.Unescape(m.Groups[1].Value)));
         keys.AddRange(ProposalStateText.All);
-        keys.AddRange(ProjectStateText.All);
+        keys.AddRange(ProjectStateText.All.Select(ProjectStateText.Of));
 
         var assembly = typeof(NewsRoomPageBase).Assembly;
         keys.AddRange(assembly.GetCustomAttributes<MenuLinkAttribute>().Select(a => a.Title));
@@ -89,6 +89,23 @@ public partial class TextsAndStylesTests
     private static partial Regex Placeholder();
 
     [Fact]
+    public void Pages_pass_their_error_and_not_the_word_Error()
+    {
+        // A string parameter written Error="Error" is the literal text: every page would show a red "Error".
+        Sources("*.razor").Where(f => File.ReadAllText(f).Contains("Error=\"Error\"", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void No_menu_link_is_marked_on_another_links_page()
+    {
+        // The platform's menu marks a link by prefix.
+        var links = typeof(NewsRoomPageBase).Assembly.GetCustomAttributes<MenuLinkAttribute>().Select(a => a.Href).ToList();
+
+        links.Where(a => links.Any(b => b.StartsWith(a + "/", StringComparison.Ordinal))).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void The_arabic_file_ships_inside_the_module()
     {
         using var stream = typeof(NewsRoomPageBase).Assembly.GetManifestResourceStream("i18n/ar.json");
@@ -125,6 +142,10 @@ public partial class TextsAndStylesTests
             .SelectMany(t => t.GetCustomAttributes<Microsoft.AspNetCore.Components.RouteAttribute>())
             .Select(r => r.Template).ToList();
 
-        routes.ShouldBe(["/newsroom"]);
+        routes.ShouldBe(
+        [
+            "/newsroom", "/newsroom/proposals", "/newsroom/proposals/new", "/newsroom/proposals/{Id:int}", "/newsroom/queue", "/newsroom/projects",
+            "/newsroom/projects/{Id:guid}", "/newsroom/admin/bindings", "/newsroom/admin/routing", "/newsroom/admin/workload",
+        ], ignoreOrder: true);
     }
 }

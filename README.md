@@ -8,8 +8,8 @@ projects. It is built on platform **1.0.0-preview.8**, in [Ardalis Clean Archite
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
 **What is here now:** proposals, the moderator's decision, post projects up to publication, workflow bindings,
-routing rules, the workload read model, live topics, and the API the workflow service uses. The full client comes in a
-later pull request.
+routing rules, the workload read model, live topics, the API the workflow service uses, and the [client pages](#client).
+Boards and "My work" come later.
 
 ## Proposals
 
@@ -32,7 +32,7 @@ Draft ──submit──► Submitted ──► Approved    (moderator, final: o
 
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
-| `GET /proposals/mine?state=&page=&pageSize=` | `newsroom.propose` | The caller's proposals, newest first |
+| `GET /proposals/mine?state=&page=&pageSize=` | `newsroom.propose` | The caller's proposals, newest first, with the moderator's note |
 | `GET /proposals/queue?state=&unitId=&page=&pageSize=` | `newsroom.moderate` | The queue of the units the caller moderates (default `Submitted`), oldest first |
 | `GET /proposals/{id}` | `newsroom.propose`, `newsroom.moderate` or `newsroom.workflow` | One proposal with its values |
 | `POST /proposals` `{ unitId, values, suggestedCategories }` | `newsroom.propose` | A new draft: 201 |
@@ -143,7 +143,8 @@ by path, that serves one of the content's categories. Linked tenants are not sup
 tenant's as a whole.
 
 **Section suggestions** help a moderator approve: the Sections that serve some of the categories, those listing the most
-first, a Section holding `*` after those that list one.
+first, a Section holding `*` after those that list one. With `sectionId`, that Section is listed too (last, when it
+serves none of them), so a client can check any chosen Section for a workflow.
 
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
@@ -155,7 +156,7 @@ first, a Section holding `*` after those that list one.
 | `GET /projects/{id}/workflow` | any signed-in user who may see the project | Its main workflow; 409 when nothing |
 | `GET /routing-rules`, `POST /routing-rules`, `PUT /routing-rules/{id}`, `DELETE /routing-rules/{id}?version=` | `newsroom.manage` tenant-wide | Manage the rules `{ contentKind, unitId or unitTag, order }` |
 | `POST /routing/route` `{ contentKind, categories }` | `newsroom.workflow` or `newsroom.manage` | `{ unitId, unitPath, ruleId }`, all null when no rule leads to a unit |
-| `GET /sections/suggestions?categories=&postKind=` | `newsroom.moderate` | The Sections that could produce it |
+| `GET /sections/suggestions?categories=&postKind=&sectionId=` | `newsroom.moderate` | The Sections that could produce it |
 
 ## Workload
 
@@ -203,7 +204,9 @@ reloads through the API.
 
 A grant is tenant-wide or on a unit scope (`unit:{id}`), which covers the unit and every unit below it. The endpoints
 require the permission in some scope (the project reads need only a signed-in user); the use cases check it on the
-proposal's or the project's unit. Grant the workflow's service account `newsroom.workflow` tenant-wide. When
+proposal's or the project's unit. `GET /access/mine` (any NewsRoom permission) answers the caller's user id and, per
+permission they hold, whether it is tenant-wide or on which units; the pages use it to offer only what will be accepted.
+Grant the workflow's service account `newsroom.workflow` tenant-wide. When
 Organization moves a unit (`org.unit-moved.v1`), the stored unit paths follow.
 
 ## The proposal form
@@ -264,8 +267,24 @@ every module's `work-item-assigned.v1` and `work-item-state-changed.v1`, and its
 
 ## Client
 
-The **NewsRoom** menu opens **My proposals** (`/newsroom`): the caller's proposals with their state, in English or
-Arabic. Writing, submitting, the moderation queue and the projects have no pages yet; use the API.
+The Blazor module has these pages, in English and Arabic (right to left), in the light and dark themes. The **NewsRoom**
+menu shows the entries the caller's permissions allow, and a page offers only the actions the API will accept.
+
+| Page (under `/newsroom`) | What it does |
+| --- | --- |
+| `/newsroom`, `/newsroom/proposals` | **My proposals**: states and the moderator's note |
+| `/newsroom/proposals/new`, `/newsroom/proposals/{id}` | The proposal form (the tenant's `proposal.default`), suggested categories, save draft, submit, delete a draft; problems by field. A moderator approves (1 to 10 posts), returns with a note, or cancels |
+| `/newsroom/queue` | **Moderation queue**, by state and unit |
+| `/newsroom/projects`, `/newsroom/projects/{id}` | **Post projects**: state, setup error, draft retry (or giving up on an unanswered request, after checking Content), correction, kill, the link to the post |
+| `/newsroom/admin/bindings` | Workflow bindings (`newsroom.manage`) |
+| `/newsroom/admin/routing` | Routing rules (`newsroom.manage` tenant-wide) |
+| `/newsroom/admin/workload` | A unit's workload; reconcile (pruning is off unless ticked) |
+
+The queue, the projects, a proposal, a project and the workload reload when a unit's live board says something changed.
+The pages read names from Organization (units; people, as members of units the caller may read with `org.read`), Content
+(categories, presses) and DynamicFields (post kinds and the proposal form). When one of these cannot be read, the page
+says so and shows ids, which can also be typed. Without a published `proposal.default` the form has only the title and
+the body: drafts can be saved, not submitted.
 
 ## Layout
 

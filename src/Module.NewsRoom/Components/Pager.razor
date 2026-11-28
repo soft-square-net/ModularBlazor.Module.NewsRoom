@@ -1,0 +1,22 @@
+@if (Total > 0)
+{
+  <div class="nr-pager">
+    <span class="mud-typography mud-typography-body2 nr-muted">@L["Page {0} of {1} ({2} items)", Page, LastPage, Total]</span>
+    <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small"
+            @onclick="() => PageChanged.InvokeAsync(Page - 1)" disabled="@(Disabled || Page <= 1)">@L["Previous"]</button>
+    <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small"
+            @onclick="() => PageChanged.InvokeAsync(Page + 1)" disabled="@(Disabled || Page >= LastPage)">@L["Next"]</button>
+  </div>
+}
+
+@code {
+  public const int Size = 20;
+
+  [Parameter] public int Page { get; set; } = 1;
+  [Parameter] public int Total { get; set; }
+  [Parameter] public bool Disabled { get; set; }
+  [Parameter] public EventCallback<int> PageChanged { get; set; }
+  [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+
+  private int LastPage => Math.Max(1, (Total + Size - 1) / Size);
+}

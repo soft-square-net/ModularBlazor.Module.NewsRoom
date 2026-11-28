@@ -1,0 +1,149 @@
+@*
+  One post of an approval or a correction: its kind, categories (the primary first) and Section. The Sections that serve
+  the categories are listed first, and the page warns when no workflow is bound for the kind on the chosen one.
+*@
+
+<div class="nr-grid">
+  <div class="mud-input-control nr-field">
+    <label class="mud-input-label" for="nr-kind-@_uid">@L["Post kind"] *</label>
+    @if (Names.Kinds.Count == 0)
+    {
+      <div class="mud-input-wrapper">
+        <input id="nr-kind-@_uid" class="mud-input-slot" dir="ltr" value="@Line.Kind" disabled="@KindLocked"
+               @onchange="e => ChangeKindAsync(e.Value?.ToString())" />
+      </div>
+    }
+    else
+    {
+      <div class="mud-input-wrapper mud-input-wrapper--select">
+        <select id="nr-kind-@_uid" class="mud-input-slot" value="@Line.Kind" disabled="@KindLocked" @onchange="e => ChangeKindAsync(e.Value?.ToString())">
+          <option value="">—</option>
+          @if (Line.Kind.Length > 0 && Names.Kinds.All(k => k.Key != Line.Kind))
+          {
+            <option value="@Line.Kind">@Line.Kind</option>
+          }
+          @foreach (var kind in Names.Kinds)
+          {
+            <option value="@kind.Key">@Names.Kind(kind.Key)</option>
+          }
+        </select>
+      </div>
+    }
+    @if (KindLocked)
+    {
+      <div class="mud-input-helper-text">@L["The kind cannot change once the draft post exists."]</div>
+    }
+  </div>
+
+  <div class="mud-input-control nr-field">
+    <label class="mud-input-label" for="nr-section-@_uid">@L["Section"] *</label>
+    @if (Names.Units.Count == 0)
+    {
+      <UnitSelect Id="@($"nr-section-{_uid}")" Names="Names" Units="[]" Value="Line.SectionId" ValueChanged="ChangeSectionAsync" />
+    }
+    else
+    {
+      var (suggested, others) = Model.Sections.Split(Model.Sections.Of(Names.Units), _hints);
+      @* Keyed by the grouping: when suggestions arrive and an option moves between the groups, the browser selects another
+         one and Blazor does not set the value again, so the select is made anew. *@
+      <div class="mud-input-wrapper mud-input-wrapper--select">
+        <select @key="string.Join(',', suggested.Select(u => u.Id))" id="nr-section-@_uid" class="mud-input-slot" value="@(Line.SectionId?.ToString() ?? "")"
+                @onchange='e => ChangeSectionAsync(Guid.TryParse(e.Value?.ToString(), out var id) ? id : null)'>
+          <option value="">—</option>
+          @if (suggested.Count > 0)
+          {
+            <optgroup label="@L["Suggested for these categories"]">
+              @foreach (var unit in suggested)
+              {
+                <option value="@unit.Id">@Names.UnitPathName(unit.Id)@(Hint(unit.Id)?.HasBinding == false ? " — " + L["no workflow"] : "")</option>
+              }
+            </optgroup>
+          }
+          <optgroup label="@(suggested.Count > 0 ? L["Other Sections"].Value : L["Sections"].Value)">
+            @foreach (var unit in others)
+            {
+              <option value="@unit.Id">@Names.UnitPathName(unit.Id)</option>
+            }
+          </optgroup>
+        </select>
+      </div>
+    }
+    @if (Line.SectionId is { } chosen && Hint(chosen) is { } hint)
+    {
+      @if (!hint.Serves)
+      {
+        <div class="mud-input-helper-text nr-warning" role="status">@L["This Section does not serve the chosen categories: the workflow may send the project back."]</div>
+      }
+      @if (hint.HasBinding == false)
+      {
+        <div class="mud-input-helper-text nr-warning" role="status">@L["No workflow is bound for this kind on this Section or above it. You can still approve; the project shows a setup error until one is bound."]</div>
+      }
+    }
+  </div>
+</div>
+
+<CategoryChooser Names="Names" Chosen="Line.Categories" ChosenChanged="ChangeCategoriesAsync" Label="@(L["Categories"].Value + " *")"
+                 OnePress="true" L="L" />
+
+@code {
+  [Parameter, EditorRequired] public PostLine Line { get; set; } = default!;
+  [Parameter, EditorRequired] public Names Names { get; set; } = default!;
+  [Parameter, EditorRequired] public NewsRoomClient Api { get; set; } = default!;
+  [Parameter] public bool KindLocked { get; set; }
+  [Parameter] public EventCallback Changed { get; set; }
+  [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+
+  private readonly string _uid = Guid.NewGuid().ToString("n")[..8];
+  private IReadOnlyList<SectionHint> _hints = [];
+  private string _asked = "";
+
+  protected override Task OnParametersSetAsync() => LoadHintsAsync();
+
+  private SectionHint? Hint(Guid id) => _hints.FirstOrDefault(h => h.UnitId == id);
+
+  private async Task LoadHintsAsync()
+  {
+    var key = $"{Line.Kind}|{Line.SectionId}|{string.Join(",", Line.Categories)}";
+    if (key == _asked) return;
+    _asked = key;
+    if (Line.Categories.Count == 0)
+    {
+      _hints = [];
+      return;
+    }
+    try
+    {
+      var found = await Api.SuggestSectionsAsync(Line.Categories, Line.Kind.Length > 0 ? Line.Kind : null, Line.SectionId);
+      if (key != _asked) return; // answered after a newer question
+      _hints = [.. found.Select(s => new SectionHint(s.UnitId, [.. s.Matched], s.ServesEveryCategory, s.HasBinding))];
+    }
+    catch (Exception e) when (e is NewsRoomApiException or HttpRequestException)
+    {
+      _hints = []; // no suggestions: every Section stays selectable
+    }
+  }
+
+  private async Task AfterChangeAsync()
+  {
+    await LoadHintsAsync();
+    await Changed.InvokeAsync();
+  }
+
+  private Task ChangeKindAsync(string? kind)
+  {
+    Line.Kind = kind?.Trim() ?? "";
+    return AfterChangeAsync();
+  }
+
+  private Task ChangeSectionAsync(Guid? section)
+  {
+    Line.SectionId = section;
+    return AfterChangeAsync();
+  }
+
+  private Task ChangeCategoriesAsync(List<string> categories)
+  {
+    Line.Categories = categories;
+    return AfterChangeAsync();
+  }
+}
