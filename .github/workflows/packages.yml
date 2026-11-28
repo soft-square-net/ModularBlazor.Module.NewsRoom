@@ -1,0 +1,62 @@
+name: packages
+
+# The NuGet package other modules reference: NewsRoom.Contracts (soft.square.net.NewsRoom.Contracts, the newsroom.*
+# integration events). Its version is its own, in the project; it is not the module's version.
+# - Push to main: pack it and keep it as a build artifact ({version}-ci.{run}); nothing is published.
+# - A tag v{version} matching the project's version publishes it to the organization's GitHub Packages
+#   (https://nuget.pkg.github.com/soft-square-net/index.json).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    env:
+      # Restore reads the platform's and the services' packages from the organization's GitHub Packages (NuGet.Config).
+      GITHUB_PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $project = "src/NewsRoom.Contracts"
+          $version = (dotnet msbuild $project -getProperty:Version).Trim()
+          $prefix = (dotnet msbuild $project -getProperty:VersionPrefix).Trim()
+          if ("${{ github.ref_type }}" -eq "tag") {
+            if ("v$version" -ne "${{ github.ref_name }}") {
+              throw "Tag ${{ github.ref_name }} does not match the version in $project ($version)."
+            }
+          }
+          else {
+            $version = "$prefix-ci.${{ github.run_number }}"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Pack
+        run: dotnet pack src/NewsRoom.Contracts -c Release -p:Version=${{ steps.version.outputs.version }} -o artifacts/packages
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: artifacts/packages/*.nupkg
+
+      - name: Publish to GitHub Packages
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: >-
+          dotnet nuget push "artifacts/packages/*.nupkg"
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json"
+          --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --skip-duplicate

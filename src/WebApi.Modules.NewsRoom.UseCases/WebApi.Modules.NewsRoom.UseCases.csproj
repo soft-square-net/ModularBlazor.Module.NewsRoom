@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Sdk Name="soft.square.net.ModularBlazor.Module.Sdk" />
+
+  <!--
+    Use cases: one folder per use case (Proposals/CreateProposal, ...), each a Mediator command or query and its
+    handler, returning an Ardalis Result. Also the module's permissions, settings and DTOs.
+    References Core and NewsRoom.Contracts (the event records it publishes). The Module SDK compiles it against WebApi.SharedKernel, WebApi.Contracts and ASP.NET Core,
+    all provided by the host. Mediator.Abstractions and Ardalis.Result are private: copied into the module's output
+    and loaded in its own load context, so they unload with it.
+    The name does not end in .Application, so the layer is set here.
+  -->
+
+  <PropertyGroup>
+    <ModuleLayer>Application</ModuleLayer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Ardalis.Result" Version="$(ArdalisResultVersion)" />
+    <PackageReference Include="Mediator.Abstractions" Version="$(MediatorVersion)" />
+    <!-- Private, like the two above: the org.* event records, UnitScopes and the unit directory over HTTP. -->
+    <PackageReference Include="soft.square.net.Organization.Contracts" Version="$(OrganizationPackagesVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\WebApi.Modules.NewsRoom.Core\WebApi.Modules.NewsRoom.Core.csproj" />
+    <!-- The module's own public contract (newsroom.* event records), copied into the output like the packages. -->
+    <ProjectReference Include="..\NewsRoom.Contracts\NewsRoom.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

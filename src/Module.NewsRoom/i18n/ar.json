@@ -1,0 +1,23 @@
+{
+  "$comment": "Arabic for the NewsRoom client. The keys are the English texts.",
+  "NewsRoom": "غرفة الأخبار",
+  "My proposals": "مقترحاتي",
+  "The story proposals you wrote, newest first.": "مقترحات القصص التي كتبتها، الأحدث أولاً.",
+  "You have no proposals yet.": "ليست لديك مقترحات بعد.",
+  "Previous": "السابق",
+  "Next": "التالي",
+  "Page {0} of {1} ({2} proposals)": "الصفحة {0} من {1} (عدد المقترحات: {2})",
+  "Title": "العنوان",
+  "State": "الحالة",
+  "Updated": "آخر تحديث",
+  "(no title)": "(بلا عنوان)",
+  "Draft": "مسودة",
+  "Submitted": "مُرسل",
+  "Returned": "مُعاد",
+  "Approved": "مقبول",
+  "Cancelled": "ملغى",
+  "Sign in again: the access token was not accepted.": "سجّل الدخول من جديد: لم يُقبل رمز الدخول.",
+  "Your account lacks the permission for this in this organisation.": "لا يملك حسابك صلاحية هذا الإجراء في هذه المؤسسة.",
+  "The request failed ({0}).": "فشل الطلب ({0}).",
+  "The server cannot be reached.": "تعذّر الوصول إلى الخادم."
+}
