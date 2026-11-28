@@ -9,4 +9,15 @@ using soft.square.net.ModularBlazor.Abstractions;
 
 // The menu (it replaces the NavTitle entry): one group with a link per page.
 [assembly: MenuGroup("newsroom", "NewsRoom", Icon = "newspaper", Order = 50)]
-[assembly: MenuLink("proposals", "My proposals", "newsroom", Parent = "newsroom", Icon = "lightbulb", Order = 10)]
+// "newsroom/proposals", not "newsroom": the menu marks a link by prefix, so "newsroom" would be marked on every page.
+[assembly: MenuLink("proposals", "My proposals", "newsroom/proposals", Parent = "newsroom", Icon = "lightbulb", Order = 10)]
+[assembly: MenuLink("queue", "Moderation queue", "newsroom/queue", Parent = "newsroom", Icon = "rule", Order = 20,
+    Permissions = new[] { "newsroom.moderate" })]
+[assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "article", Order = 30,
+    Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
+[assembly: MenuLink("bindings", "Workflow bindings", "newsroom/admin/bindings", Parent = "newsroom", Icon = "account_tree", Order = 40,
+    Permissions = new[] { "newsroom.manage" })]
+[assembly: MenuLink("routing", "Routing rules", "newsroom/admin/routing", Parent = "newsroom", Icon = "alt_route", Order = 50,
+    Permissions = new[] { "newsroom.manage" })]
+[assembly: MenuLink("workload", "Workload", "newsroom/admin/workload", Parent = "newsroom", Icon = "groups", Order = 60,
+    Permissions = new[] { "newsroom.manage", "newsroom.moderate", "newsroom.workflow" })]

@@ -1,0 +1,88 @@
+@page "/newsroom/projects"
+@inherits NewsRoomPageBase
+
+@* The post projects the caller may see, newest first, filtered by state and unit. *@
+
+<PageHeader Title="@L["Post projects"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["Each approved post, from approval to publication."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  <section class="mud-paper mud-elevation-1 nr-card">
+    <div class="nr-filters">
+      <div class="mud-input-control">
+        <label class="mud-input-label" for="nr-project-state">@L["State"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="nr-project-state" class="mud-input-slot" value="@_state" @onchange="e => FilterAsync(e.Value?.ToString() ?? string.Empty, _unit)">
+            <option value="">@L["Any state"]</option>
+            @foreach (var state in ProjectStateText.All)
+            {
+              <option value="@state">@L[ProjectStateText.Of(state)]</option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="mud-input-control">
+        <label class="mud-input-label" for="nr-project-unit">@L["Unit"]</label>
+        <UnitSelect Id="nr-project-unit" Names="Names" Units="Names.Units.Where(u => u.InTenant)" Value="_unit"
+                    ValueChanged="unit => FilterAsync(_state, unit)" Empty="@L["Any unit"]" />
+      </div>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["No projects to show."])</p>
+    }
+    else
+    {
+      <ProjectTable Items="_items" Names="Names" L="L" />
+    }
+    <Pager Page="_page" Total="_total" Disabled="Busy" PageChanged="GoToAsync" L="L" />
+  </section>
+</div>
+
+@code {
+  private IReadOnlyList<ProjectDto> _items = [];
+  private string _state = "";
+  private Guid? _unit;
+  private int _page = 1;
+  private int _total;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Kinds);
+      await LoadAsync();
+    });
+    await WatchBoardsAsync(Access.Boards(Names.Units));
+  }
+
+  private async Task LoadAsync()
+  {
+    var result = await Api.ListProjectsAsync(state: _state.Length == 0 ? null : _state, unitId: _unit, page: _page, pageSize: Pager.Size);
+    _items = result.Items.ToList();
+    _total = result.Total;
+  }
+
+  private Task FilterAsync(string state, Guid? unit)
+  {
+    _state = state;
+    _unit = unit;
+    _page = 1;
+    return RunAsync(LoadAsync);
+  }
+
+  private Task GoToAsync(int page)
+  {
+    _page = Math.Max(1, page);
+    return RunAsync(LoadAsync);
+  }
+
+  protected override Task OnBoardChangedAsync() => RunAsync(LoadAsync);
+}

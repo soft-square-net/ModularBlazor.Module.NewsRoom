@@ -1,0 +1,39 @@
+@* Post projects, each linking to its page, with what still needs attention. *@
+
+<div class="nr-table-scroll">
+  <table class="nr-table">
+    <thead><tr><th>@L["Title"]</th><th>@L["State"]</th><th>@L["Post kind"]</th><th>@L["Section"]</th><th>@L["Updated"]</th></tr></thead>
+    <tbody>
+      @foreach (var p in Items)
+      {
+        <tr @key="p.Id">
+          <td>
+            <a class="nr-link" href="newsroom/projects/@p.Id"><bdi>@p.Title</bdi></a>
+            @if (p.SetupError is not null)
+            {
+              <div class="nr-warning">@L["Setup error: no workflow is bound."]</div>
+            }
+            @if (p.PostId is null && p.DraftPending)
+            {
+              <div class="nr-warning">@L["The draft post's outcome is unknown."]</div>
+            }
+            else if (p.PostId is null && p.DraftError is not null)
+            {
+              <div class="nr-error">@L["The draft post could not be made."]</div>
+            }
+          </td>
+          <td><span class="nr-chip nr-state-@p.State.ToLowerInvariant()">@L[ProjectStateText.Of(p.State)]</span></td>
+          <td><bdi>@Names.Kind(p.PostKind)</bdi></td>
+          <td><bdi>@Names.Unit(p.SectionId)</bdi></td>
+          <td><bdi dir="ltr">@p.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)</bdi></td>
+        </tr>
+      }
+    </tbody>
+  </table>
+</div>
+
+@code {
+  [Parameter, EditorRequired] public IReadOnlyList<ProjectDto> Items { get; set; } = [];
+  [Parameter, EditorRequired] public Names Names { get; set; } = default!;
+  [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+}

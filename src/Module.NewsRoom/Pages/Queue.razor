@@ -1,0 +1,106 @@
+@page "/newsroom/queue"
+@inherits NewsRoomPageBase
+
+@* The proposals of the units the caller moderates; waiting ones (Submitted) first by default, oldest first. *@
+
+<PageHeader Title="@L["Moderation queue"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["The proposals of the units you moderate, oldest first."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  <section class="mud-paper mud-elevation-1 nr-card">
+    <div class="nr-filters">
+      <div class="mud-input-control">
+        <label class="mud-input-label" for="nr-state">@L["State"]</label>
+        <div class="mud-input-wrapper mud-input-wrapper--select">
+          <select id="nr-state" class="mud-input-slot" value="@_state" @onchange="e => FilterAsync(e.Value?.ToString() ?? _state, _unit)">
+            @foreach (var state in QueueStates)
+            {
+              <option value="@state">@L[state]</option>
+            }
+          </select>
+        </div>
+      </div>
+      <div class="mud-input-control">
+        <label class="mud-input-label" for="nr-queue-unit">@L["Unit"]</label>
+        <UnitSelect Id="nr-queue-unit" Names="Names" Units="Access.Units(Perms.Moderate, Names.Units)" Value="_unit"
+                    ValueChanged="unit => FilterAsync(_state, unit)" Empty="@L["All my units"]" />
+      </div>
+    </div>
+
+    @if (_items.Count == 0)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["Nothing is waiting."])</p>
+    }
+    else
+    {
+      <div class="nr-table-scroll">
+        <table class="nr-table">
+          <thead><tr><th>@L["Title"]</th><th>@L["Unit"]</th><th>@L["Author"]</th><th>@L["Suggested categories"]</th><th>@L["Submitted at"]</th></tr></thead>
+          <tbody>
+            @foreach (var p in _items)
+            {
+              <tr @key="p.Id">
+                <td><a class="nr-link" href="newsroom/proposals/@p.Id"><bdi>@(p.Title ?? L["(no title)"])</bdi></a></td>
+                <td><bdi>@Names.Unit(p.UnitId)</bdi></td>
+                <td title="@p.AuthorId"><bdi>@Names.Person(p.AuthorId)</bdi></td>
+                <td><bdi>@Names.CategoryList(p.SuggestedCategories)</bdi></td>
+                <td><bdi dir="ltr">@When(p.SubmittedAt)</bdi></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    <Pager Page="_page" Total="_total" Disabled="Busy" PageChanged="GoToAsync" L="L" />
+  </section>
+</div>
+
+@code {
+  private static readonly string[] QueueStates = ["Submitted", "Returned", "Approved", "Cancelled"];
+
+  private IReadOnlyList<ProposalSummaryDto> _items = [];
+  private string _state = "Submitted";
+  private Guid? _unit;
+  private int _page = 1;
+  private int _total;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Categories);
+      await LoadAsync();
+    });
+    await WatchBoardsAsync(Access.Boards(Names.Units));
+  }
+
+  private async Task LoadAsync()
+  {
+    var result = await Api.ListProposalQueueAsync(state: _state, unitId: _unit, page: _page, pageSize: Pager.Size);
+    _items = result.Items.ToList();
+    _total = result.Total;
+    await LoadPeopleAsync(_items.Select(i => i.UnitId));
+  }
+
+  private Task FilterAsync(string state, Guid? unit)
+  {
+    _state = state;
+    _unit = unit;
+    _page = 1;
+    return RunAsync(LoadAsync);
+  }
+
+  private Task GoToAsync(int page)
+  {
+    _page = Math.Max(1, page);
+    return RunAsync(LoadAsync);
+  }
+
+  protected override Task OnBoardChangedAsync() => RunAsync(LoadAsync);
+}

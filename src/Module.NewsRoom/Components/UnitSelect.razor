@@ -1,0 +1,38 @@
+@*
+  A unit by name (with its parents). When Organization's list cannot be read, the id is typed.
+*@
+
+@if (Names.Units.Count == 0)
+{
+  <div class="mud-input-wrapper">
+    <input id="@Id" class="mud-input-slot" dir="ltr" value="@Value" disabled="@Disabled"
+           @onchange='e => ValueChanged.InvokeAsync(Guid.TryParse(e.Value?.ToString(), out var typed) ? typed : null)' />
+  </div>
+}
+else
+{
+  <div class="mud-input-wrapper mud-input-wrapper--select">
+    <select id="@Id" class="mud-input-slot" value="@(Value?.ToString() ?? "")" disabled="@Disabled"
+            @onchange='e => ValueChanged.InvokeAsync(Guid.TryParse(e.Value?.ToString(), out var chosen) ? chosen : null)'>
+      <option value="">@Empty</option>
+      @if (Value is { } current && Units.All(u => u.Id != current))
+      {
+        <option value="@current">@Names.UnitPathName(current)</option>
+      }
+      @foreach (var unit in Units)
+      {
+        <option value="@unit.Id">@Names.UnitPathName(unit.Id)</option>
+      }
+    </select>
+  </div>
+}
+
+@code {
+  [Parameter, EditorRequired] public Names Names { get; set; } = default!;
+  [Parameter, EditorRequired] public IEnumerable<UnitEntry> Units { get; set; } = [];
+  [Parameter] public Guid? Value { get; set; }
+  [Parameter] public EventCallback<Guid?> ValueChanged { get; set; }
+  [Parameter] public string? Id { get; set; }
+  [Parameter] public string Empty { get; set; } = "—";
+  [Parameter] public bool Disabled { get; set; }
+}

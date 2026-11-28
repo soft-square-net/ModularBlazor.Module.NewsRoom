@@ -1,0 +1,208 @@
+@page "/newsroom/admin/bindings"
+@inherits NewsRoomPageBase
+
+@*
+  Which Elsa workflow runs for a post kind or a content kind. A binding holds for its unit and the units below that have
+  none of their own. newsroom.manage on the unit; every change carries the version it was read at (409 otherwise).
+*@
+
+<PageHeader Title="@L["Workflow bindings"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["A binding holds for its unit and the units below it that have no binding of their own."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  @if (!Access.Anywhere(Perms.Manage))
+  {
+    <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["This page needs newsroom.manage."])</p>
+  }
+  else
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@(_editing is null ? L["Add a binding"] : L["Change the binding"])</h2>
+      <div class="nr-grid">
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-kind-type">@L["Applies to"] *</label>
+          <div class="mud-input-wrapper mud-input-wrapper--select">
+            <select id="nr-kind-type" class="mud-input-slot" value="@_kindType" disabled="@(_editing is not null)"
+                    @onchange='e => { _kindType = e.Value?.ToString() ?? "post"; _kind = ""; }'>
+              <option value="post">@L["Post projects (by post kind)"]</option>
+              <option value="content">@L["Contents (by content kind)"]</option>
+            </select>
+          </div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-binding-kind">@L["Kind"] *</label>
+          @if (_kindType == "post" && Names.Kinds.Count > 0 && _editing is null)
+          {
+            <div class="mud-input-wrapper mud-input-wrapper--select">
+              <select id="nr-binding-kind" class="mud-input-slot" value="@_kind" @onchange='e => _kind = e.Value?.ToString() ?? ""'>
+                <option value="">—</option>
+                @foreach (var kind in Names.Kinds)
+                {
+                  <option value="@kind.Key">@Names.Kind(kind.Key)</option>
+                }
+              </select>
+            </div>
+          }
+          else
+          {
+            <div class="mud-input-wrapper"><input id="nr-binding-kind" class="mud-input-slot" dir="ltr" @bind="_kind" disabled="@(_editing is not null)" /></div>
+          }
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-binding-unit">@L["Unit"] *</label>
+          <UnitSelect Id="nr-binding-unit" Names="Names" Units="Access.Units(Perms.Manage, Names.Units)" Value="_unit"
+                      ValueChanged="v => _unit = v" Disabled="@(_editing is not null)" />
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-definition">@L["Workflow definition id"] *</label>
+          <div class="mud-input-wrapper"><input id="nr-definition" class="mud-input-slot" dir="ltr" @bind="_definition" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-definition-version">@L["Definition version"]</label>
+          <div class="mud-input-wrapper"><input id="nr-definition-version" class="mud-input-slot" dir="ltr" type="number" min="1" @bind="_definitionVersion" /></div>
+          <div class="mud-input-helper-text">@L["Empty: the latest published version."]</div>
+        </div>
+      </div>
+      <div class="nr-actions">
+        <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SaveAsync" disabled="@Busy">@L["Save"]</button>
+        @if (_editing is not null)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="Clear">@L["Back"]</button>
+        }
+      </div>
+    </section>
+
+    <section class="mud-paper mud-elevation-1 nr-card">
+      @if (_items.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["No workflow is bound yet."])</p>
+      }
+      else
+      {
+        <div class="nr-table-scroll">
+          <table class="nr-table">
+            <thead><tr><th>@L["Applies to"]</th><th>@L["Kind"]</th><th>@L["Unit"]</th><th>@L["Workflow definition id"]</th><th>@L["Definition version"]</th><th>@L["Updated"]</th><th>@L["Actions"]</th></tr></thead>
+            <tbody>
+              @foreach (var b in _items)
+              {
+                <tr @key="b.Id">
+                  <td>@(b.KindType == "post" ? L["Post projects (by post kind)"] : L["Contents (by content kind)"])</td>
+                  <td><bdi>@(b.KindType == "post" ? Names.Kind(b.Kind) : b.Kind)</bdi></td>
+                  <td><bdi>@Names.UnitPathName(b.UnitId)</bdi></td>
+                  <td><bdi dir="ltr">@b.DefinitionId</bdi></td>
+                  <td>@(b.DefinitionVersion is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : L["latest"].Value)</td>
+                  <td><bdi dir="ltr">@When(b.UpdatedAt)</bdi></td>
+                  <td class="nr-row-actions">
+                    @if (_deleting == b.Id)
+                    {
+                      <span class="nr-confirm" role="alert">
+                        @L["Remove this binding?"]
+                        <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" @onclick="() => DeleteAsync(b)" disabled="@Busy">@L["Remove"]</button>
+                        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => _deleting = null">@L["Keep it"]</button>
+                      </span>
+                    }
+                    else
+                    {
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => Edit(b)">@L["Change"]</button>
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-small" @onclick="() => _deleting = b.Id">@L["Remove"]</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@code {
+  private IReadOnlyList<BindingDto> _items = [];
+  private BindingDto? _editing;
+  private int? _deleting;
+  private string _kindType = "post";
+  private string _kind = "";
+  private Guid? _unit;
+  private string _definition = "";
+  private int? _definitionVersion;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Kinds);
+      if (Access.Anywhere(Perms.Manage)) await LoadAsync();
+    });
+  }
+
+  private async Task LoadAsync() => _items = [.. await Api.ListBindingsAsync()];
+
+  private void Edit(BindingDto binding)
+  {
+    _editing = binding;
+    _deleting = null;
+    _kindType = binding.KindType;
+    _kind = binding.Kind;
+    _unit = binding.UnitId;
+    _definition = binding.DefinitionId;
+    _definitionVersion = binding.DefinitionVersion;
+  }
+
+  private void Clear()
+  {
+    _editing = null;
+    _kind = _definition = "";
+    _unit = null;
+    _definitionVersion = null;
+  }
+
+  private async Task SaveAsync()
+  {
+    var saved = await RunAsync(async () =>
+    {
+      if (_editing is { } binding)
+        await Api.UpdateBindingAsync(binding.Id,
+          new BindingChange { Version = binding.Version, DefinitionId = _definition.Trim(), DefinitionVersion = _definitionVersion });
+      else
+        await Api.CreateBindingAsync(new NewBinding
+        {
+          KindType = _kindType,
+          Kind = _kind.Trim(),
+          UnitId = _unit ?? throw new InvalidOperationException(L["Choose a unit."]),
+          DefinitionId = _definition.Trim(),
+          DefinitionVersion = _definitionVersion,
+        });
+      Clear();
+      await LoadAsync();
+    }, L["Saved."]);
+    if (!saved && FailedStatus == 409) await RefreshAsync();
+  }
+
+  private async Task DeleteAsync(BindingDto binding)
+  {
+    var removed = await RunAsync(async () =>
+    {
+      await Api.DeleteBindingAsync(binding.Id, binding.Version);
+      if (_editing?.Id == binding.Id) Clear();
+      await LoadAsync();
+    }, L["Removed."]);
+    _deleting = null;
+    if (!removed) await RefreshAsync();
+  }
+
+  /// <summary>After a conflict: the list as it is now, keeping the server's explanation on screen.</summary>
+  private async Task RefreshAsync()
+  {
+    var error = Error;
+    await RunAsync(LoadAsync);
+    if (_editing is { } editing && _items.FirstOrDefault(b => b.Id == editing.Id) is { } now) _editing = now;
+    Error = error;
+  }
+}

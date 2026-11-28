@@ -1,0 +1,79 @@
+@*
+  Chooses Content categories by name, grouped by press. For a post (OnePress) the categories are of one press and the
+  first one chosen is the primary; it can be changed. When Content's list cannot be read, the ids are typed.
+*@
+
+<fieldset class="nr-field nr-categories" disabled="@Disabled">
+  <legend class="mud-input-label">@Label</legend>
+  @if (Names.Categories.Count == 0)
+  {
+    <div class="mud-input-wrapper">
+      <input class="mud-input-slot" dir="ltr" aria-label="@Label" value="@string.Join(", ", Chosen)" @onchange="Typed" />
+    </div>
+    <div class="mud-input-helper-text">@L["Category ids, separated by commas; the primary one first."]</div>
+  }
+  else
+  {
+    @foreach (var press in Names.Categories.GroupBy(c => c.PressId))
+    {
+      <div class="nr-press">
+        <span class="mud-typography mud-typography-caption nr-muted">@Names.Press(press.Key)</span>
+        <div class="nr-checks">
+          @foreach (var category in press.OrderBy(c => Names.Category(c.Id), StringComparer.CurrentCulture))
+          {
+            <label class="nr-check">
+              <input type="checkbox" checked="@Chosen.Contains(category.Id)" @onchange="e => ToggleAsync(category.Id, e.Value is true)"
+                     disabled="@(!Chosen.Contains(category.Id) && Chosen.Count >= Max)" />
+              @Names.Category(category.Id)
+            </label>
+          }
+        </div>
+      </div>
+    }
+  }
+  @{ var unknown = Chosen.Where(id => Names.Categories.Count > 0 && Names.PressOf(id) is null).ToList(); }
+  @if (unknown.Count > 0)
+  {
+    <div class="mud-input-helper-text nr-error">
+      @L["Not in Contents' list: {0}", string.Join(", ", unknown)]
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small"
+              @onclick="() => ChosenChanged.InvokeAsync(Chosen.Except(unknown).ToList())">@L["Remove"]</button>
+    </div>
+  }
+  @if (OnePress && Chosen.Count > 1)
+  {
+    <label class="nr-primary">
+      <span class="mud-input-label">@L["Primary category"]</span>
+      <span class="mud-input-wrapper mud-input-wrapper--select">
+        <select class="mud-input-slot" value="@Chosen[0]" @onchange="e => ChosenChanged.InvokeAsync(CategoryChoice.MakePrimary(Chosen, e.Value?.ToString() ?? Chosen[0]))">
+          @foreach (var id in Chosen)
+          {
+            <option value="@id">@Names.Category(id)</option>
+          }
+        </select>
+      </span>
+    </label>
+  }
+</fieldset>
+
+@code {
+  [Parameter, EditorRequired] public Names Names { get; set; } = default!;
+  [Parameter, EditorRequired] public IReadOnlyList<string> Chosen { get; set; } = [];
+  [Parameter] public EventCallback<List<string>> ChosenChanged { get; set; }
+  [Parameter, EditorRequired] public string Label { get; set; } = "";
+  [Parameter] public bool OnePress { get; set; }
+  [Parameter] public bool Disabled { get; set; }
+  [Parameter] public int Max { get; set; } = 20;
+  [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+
+  private Task ToggleAsync(string id, bool on)
+  {
+    // A proposal's suggestions may span presses; a post's categories are of one.
+    var next = OnePress ? CategoryChoice.Toggle(Chosen, id, on, Names.PressOf)
+      : [.. Chosen.Where(c => c != id), .. on ? new[] { id } : []];
+    return ChosenChanged.InvokeAsync(next);
+  }
+
+  private Task Typed(ChangeEventArgs e) => ChosenChanged.InvokeAsync(
+    [.. (e.Value?.ToString() ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().Take(Max)]);
+}

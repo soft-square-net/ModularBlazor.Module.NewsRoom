@@ -78,7 +78,7 @@ var webApi = builder.AddProject<Projects.WebApi>("webapi", launchProfileName: nu
     .WithEnvironment("Access__DevGrants__1__Permissions__0", "newsroom.propose")
     // The gateway for NewsRoom's calls to DynamicFields (the proposal form) and Organization (the units); here the one
     // WebApi. Both modules must be installed on it for proposals to be created and submitted (README).
-    .WithEnvironment("Modules__Settings__newsroom__NewsRoom__ApiBaseUrl", $"http://localhost:{WebApiPort}")
+    .WithEnvironment("Modules__Settings__newsroom__NewsRoom__ApiBaseUrl", "http://localhost:" + WebApiPort)
     .WaitFor(identity)
     .WithHttpHealthCheck("/health");
 if (mode == "dev")

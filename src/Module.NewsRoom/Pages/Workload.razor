@@ -1,0 +1,151 @@
+@page "/newsroom/admin/workload"
+@inherits NewsRoomPageBase
+
+@*
+  Who is checked in now to a unit's shifts, and their open work. Whoever manages the newsroom tenant-wide can also read
+  Shifts and Content again (reconcile). Pruning is off unless ticked: what the caller cannot see looks like what is gone.
+*@
+
+<PageHeader Title="@L["Workload"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["Who is checked in now to a unit's shifts, with their open work, least loaded first."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  <section class="mud-paper mud-elevation-1 nr-card">
+    <div class="nr-filters">
+      <div class="mud-input-control">
+        <label class="mud-input-label" for="nr-workload-unit">@L["Unit"]</label>
+        <UnitSelect Id="nr-workload-unit" Names="Names" Units="ReadableUnits" Value="_unit" ValueChanged="SelectAsync" />
+      </div>
+    </div>
+
+    @if (_workload is null)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["Choose a unit."])</p>
+    }
+    else if (_workload.People.Count == 0)
+    {
+      <p class="mud-typography mud-typography-body2 nr-muted">@L["Nobody is checked in to a shift of this unit now."]</p>
+    }
+    else
+    {
+      <div class="nr-table-scroll">
+        <table class="nr-table">
+          <thead><tr><th>@L["Person"]</th><th>@L["Shift roles"]</th><th>@L["Checked in"]</th><th>@L["Open items"]</th></tr></thead>
+          <tbody>
+            @foreach (var person in _workload.People)
+            {
+              <tr @key="person.UserId">
+                <td title="@person.UserId"><bdi>@Names.Person(person.UserId)</bdi></td>
+                <td><bdi dir="ltr">@string.Join(", ", person.RoleKeys)</bdi></td>
+                <td><bdi dir="ltr">@When(person.CheckedInAt)</bdi></td>
+                <td>@person.OpenItems</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+
+  @if (Access.TenantWide(Perms.Manage))
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Reconcile"]</h2>
+      <p class="mud-typography mud-typography-body2 nr-muted">@L["Reads Shifts and Contents again, as you: after installing the NewsRoom into a running system, or when events were lost. It adds and corrects."]</p>
+      <label class="nr-check"><input type="checkbox" checked="@_prune" @onchange='e => { _prune = e.Value is true; _confirm = false; }' /> @L["Also prune: close shifts and remove assignments that are no longer listed"]</label>
+      @if (_prune)
+      {
+        <p class="nr-alert nr-warning" role="status">@L["Prune only when your account can see every shift in Shifts and every content in Contents. What you cannot see looks the same as what is gone, and would be removed."]</p>
+      }
+      <div class="nr-actions">
+        @if (_confirm)
+        {
+          <span class="nr-confirm" role="alert">
+            @L["Reconcile and prune now?"]
+            <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" @onclick="ReconcileAsync" disabled="@Busy">@L["Reconcile and prune"]</button>
+            <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="() => _confirm = false">@L["Back"]</button>
+          </span>
+        }
+        else
+        {
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium"
+                  @onclick="() => _prune ? AskAsync() : ReconcileAsync()" disabled="@Busy">@L["Reconcile"]</button>
+        }
+      </div>
+      @if (_report is { } report)
+      {
+        <ul class="nr-report" role="status">
+          <li>@L["Shifts read: {0}; closed: {1}", report.ShiftsRead, report.ShiftsClosed]</li>
+          <li>@L["People read: {0}", report.UsersRead]</li>
+          <li>@L["Contents read: {0}; assignments removed: {1}", report.ContentsRead, report.ContentsRemoved]</li>
+          @if (report.UsersTruncated > 0)
+          {
+            <li class="nr-warning">@L["People with more contents than one page, whose assignments were not pruned: {0}", report.UsersTruncated]</li>
+          }
+        </ul>
+      }
+    </section>
+  }
+</div>
+
+@code {
+  private UnitWorkload? _workload;
+  private ReconcileReport? _report;
+  private Guid? _unit;
+  private bool _prune;
+  private bool _confirm;
+
+  /// <summary>The units whose workload the API lets the caller read: with newsroom.workflow, manage or moderate.</summary>
+  private IEnumerable<UnitEntry> ReadableUnits =>
+    Access.Units(Perms.Manage, Names.Units)
+      .Concat(Access.Units(Perms.Moderate, Names.Units))
+      .Concat(Access.Units(Perms.Workflow, Names.Units))
+      .DistinctBy(u => u.Id);
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(() => LoadContextAsync(Lists.Units));
+  }
+
+  private async Task SelectAsync(Guid? unit)
+  {
+    _unit = unit;
+    _workload = null;
+    await WatchBoardsAsync(unit is { } id ? [id] : []);
+    if (unit is not null) await RunAsync(LoadAsync);
+  }
+
+  private async Task LoadAsync()
+  {
+    if (_unit is not { } unit) return;
+    _workload = await Api.GetUnitWorkloadAsync(unit);
+    await LoadPeopleAsync([unit]);
+  }
+
+  private Task AskAsync()
+  {
+    _confirm = true;
+    return Task.CompletedTask;
+  }
+
+  private async Task ReconcileAsync()
+  {
+    var prune = _prune;
+    _report = null;
+    await RunAsync(async () =>
+    {
+      _report = await Api.ReconcileWorkloadAsync(prune);
+      await LoadAsync();
+    });
+    _confirm = false;
+    _prune = false; // off again: pruning is a decision each time
+  }
+
+  protected override Task OnBoardChangedAsync() => RunAsync(LoadAsync);
+}

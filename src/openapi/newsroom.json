@@ -1156,6 +1156,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "sectionId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -1262,6 +1270,27 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReconcileReport"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/newsroom/access/mine": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "The caller's NewsRoom permissions: tenant-wide, or on which units.",
+        "operationId": "NewsRoom_GetMyAccess",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyAccess"
                 }
               }
             }
@@ -1554,6 +1583,24 @@
           }
         }
       },
+      "MyAccess": {
+        "required": [
+          "userId",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PermissionReach"
+            }
+          }
+        }
+      },
       "NewBinding": {
         "required": [
           "kindType",
@@ -1636,6 +1683,29 @@
             "type": "integer",
             "format": "int32",
             "default": 0
+          }
+        }
+      },
+      "PermissionReach": {
+        "required": [
+          "permission",
+          "tenantWide",
+          "unitIds"
+        ],
+        "type": "object",
+        "properties": {
+          "permission": {
+            "type": "string"
+          },
+          "tenantWide": {
+            "type": "boolean"
+          },
+          "unitIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -2043,6 +2113,12 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "decisionNote": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2462,6 +2538,9 @@
     },
     {
       "name": "Workload"
+    },
+    {
+      "name": "Access"
     }
   ]
 }

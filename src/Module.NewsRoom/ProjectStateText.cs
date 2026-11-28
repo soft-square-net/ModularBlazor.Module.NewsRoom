@@ -5,4 +5,13 @@ public static class ProjectStateText
 {
     public static IReadOnlyList<string> All { get; } =
         ["Approved", "InProduction", "NeedsModeration", "ReadyForDesk", "Scheduled", "Published", "Killed"];
+
+    /// <summary>The English text (the localizer key) of a state: the names of two words are spelled apart.</summary>
+    public static string Of(string state) => state switch
+    {
+        "InProduction" => "In production",
+        "NeedsModeration" => "Needs moderation",
+        "ReadyForDesk" => "Ready for desk",
+        _ => state,
+    };
 }

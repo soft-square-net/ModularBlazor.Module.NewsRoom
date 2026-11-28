@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\src\Module.NewsRoom\Module.NewsRoom.csproj" />
     <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.Client\WebApi.Modules.NewsRoom.Client.csproj" />
     <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.Core\WebApi.Modules.NewsRoom.Core.csproj" />
+    <ProjectReference Include="..\..\src\NewsRoom.Contracts\NewsRoom.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

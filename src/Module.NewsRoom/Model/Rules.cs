@@ -1,0 +1,120 @@
+namespace soft.square.net.Module.NewsRoom.Model;
+
+/// <summary>The permissions of the API (NewsRoomPermissions on the server).</summary>
+public static class Perms
+{
+    public const string Propose = "newsroom.propose";
+    public const string Moderate = "newsroom.moderate";
+    public const string Projects = "newsroom.projects";
+    public const string Manage = "newsroom.manage";
+    public const string Workflow = "newsroom.workflow";
+
+    /// <summary>Whoever holds one of these on a unit may open its live board.</summary>
+    public static IReadOnlyList<string> Board { get; } = [Moderate, Projects, Workflow, Manage];
+}
+
+/// <summary>Where one permission is held.</summary>
+public sealed record Reach(string Permission, bool TenantWide, IReadOnlyList<Guid> UnitIds);
+
+/// <summary>
+/// The caller and where they hold each permission (GET /api/newsroom/access/mine). It only decides what the pages show:
+/// the API checks every call itself.
+/// </summary>
+public sealed class Access(string userId, IEnumerable<Reach> reaches)
+{
+    private readonly Dictionary<string, Reach> _reaches = reaches.ToDictionary(r => r.Permission, StringComparer.Ordinal);
+
+    public static Access None { get; } = new("", []);
+
+    public string UserId { get; } = userId;
+
+    public bool Anywhere(string permission) => _reaches.ContainsKey(permission);
+
+    public bool TenantWide(string permission) => _reaches.GetValueOrDefault(permission)?.TenantWide == true;
+
+    /// <summary>Whether the permission covers the unit with this path: a grant covers the unit and all below it.</summary>
+    public bool On(string permission, string? unitPath)
+    {
+        if (_reaches.GetValueOrDefault(permission) is not { } reach) return false;
+        if (reach.TenantWide) return true;
+        if (string.IsNullOrEmpty(unitPath)) return false;
+        var path = unitPath.Split('/', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return reach.UnitIds.Any(id => path.Contains(id.ToString("N")));
+    }
+
+    /// <summary>The units a picker offers for a permission.</summary>
+    public IEnumerable<UnitEntry> Units(string permission, IEnumerable<UnitEntry> units) =>
+        units.Where(u => u.InTenant && On(permission, u.Path));
+
+    /// <summary>
+    /// The live boards to join for everything the caller may follow: the units they hold a board permission on, or, with a
+    /// tenant-wide one, the tenant's top units. A board hears of its unit and every unit below it.
+    /// </summary>
+    public IReadOnlyList<Guid> Boards(IReadOnlyList<UnitEntry> units)
+    {
+        if (Perms.Board.Any(TenantWide))
+        {
+            var own = units.Where(u => u.InTenant).ToList();
+            var ids = own.Select(u => u.Id).ToHashSet();
+            return [.. own.Where(u => u.ParentId is not { } parent || !ids.Contains(parent)).Select(u => u.Id)];
+        }
+        return [.. Perms.Board.SelectMany(p => _reaches.GetValueOrDefault(p)?.UnitIds ?? []).Distinct()];
+    }
+}
+
+/// <summary>What the pages offer on a proposal.</summary>
+public sealed record ProposalActions(bool CanEdit, bool CanDelete, bool CanDecide)
+{
+    public static ProposalActions For(string state, string authorId, string unitPath, Access access)
+    {
+        var author = access.UserId.Length > 0 && authorId == access.UserId && access.Anywhere(Perms.Propose);
+        return new ProposalActions(
+            CanEdit: author && state is "Draft" or "Returned",
+            CanDelete: author && state == "Draft",
+            CanDecide: state == "Submitted" && access.On(Perms.Moderate, unitPath));
+    }
+}
+
+/// <summary>What the pages offer on a post project. Project moderators moderate the <b>proposal's</b> unit.</summary>
+public sealed record ProjectActions(bool CanFix, bool CanKill, bool CanDraft, bool CanAbandonEarlier)
+{
+    public static ProjectActions For(string state, bool hasPost, bool draftPending, string proposalUnitPath, Access access)
+    {
+        var moderator = access.On(Perms.Moderate, proposalUnitPath);
+        var final = state is "Published" or "Killed";
+        var canDraft = moderator && !hasPost && state == "Approved";
+        return new ProjectActions(
+            CanFix: moderator && !draftPending && (state == "NeedsModeration" || (state == "Approved" && !hasPost)),
+            CanKill: moderator && !final,
+            CanDraft: canDraft,
+            CanAbandonEarlier: canDraft && draftPending);
+    }
+}
+
+/// <summary>The categories chosen for a post: of one press, the primary one first.</summary>
+public static class CategoryChoice
+{
+    /// <summary>The choice after a box changes: the first stays the primary; a category of another press starts over.</summary>
+    public static List<string> Toggle(IReadOnlyList<string> chosen, string id, bool on, Func<string, string?> pressOf)
+    {
+        var next = chosen.Where(c => c != id).ToList();
+        if (!on) return next;
+        if (next.Count > 0 && pressOf(next[0]) != pressOf(id)) next.Clear();
+        next.Add(id);
+        return next;
+    }
+
+    public static List<string> MakePrimary(IReadOnlyList<string> chosen, string id) =>
+        chosen.Contains(id) ? [id, .. chosen.Where(c => c != id)] : [.. chosen];
+
+    /// <summary>
+    /// What a new post line starts with: the proposal's suggestions that exist, of the first one's press. With no category
+    /// list to check them against, the suggestions as they are.
+    /// </summary>
+    public static List<string> FromSuggestions(IReadOnlyList<string> suggested, Func<string, string?> pressOf, bool listRead)
+    {
+        if (!listRead) return [.. suggested];
+        var known = suggested.Where(c => pressOf(c) is not null).ToList();
+        return known.Count == 0 ? [] : [.. known.Where(c => pressOf(c) == pressOf(known[0]))];
+    }
+}

@@ -1,0 +1,402 @@
+@page "/newsroom/proposals/new"
+@page "/newsroom/proposals/{Id:int}"
+@inherits NewsRoomPageBase
+
+@*
+  One proposal. Its author writes, saves and submits it (or edits a returned one and submits again, or deletes a draft);
+  a moderator of its unit decides on a submitted one: approve into posts, return with a note, or cancel. Everyone else
+  who may see it reads it. The API decides every time; the buttons only follow what it will say.
+*@
+
+<PageHeader Title="@(_proposal is { } shown ? shown.Title ?? L["(no title)"].Value : Id is null ? L["New proposal"].Value : L["Loading…"].Value)" />
+
+<div class="mud-container nr-page">
+  <nav class="nr-back">
+    <a class="nr-link" href="newsroom/proposals">@L["My proposals"]</a>
+    @if (Access.Anywhere(Perms.Moderate))
+    {
+      <a class="nr-link" href="newsroom/queue">@L["Moderation queue"]</a>
+    }
+  </nav>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  @if (_values is null && Busy)
+  {
+    <p class="mud-typography mud-typography-body2 nr-muted">@L["Loading…"]</p>
+  }
+
+  @if (_proposal is not null)
+  {
+    <div class="nr-facts">
+      <span class="nr-chip nr-state-@_proposal.State.ToLowerInvariant()">@L[_proposal.State]</span>
+      <span class="nr-chip">@L["Unit"] <strong><bdi>@Names.UnitPathName(_proposal.UnitId)</bdi></strong></span>
+      <span class="nr-chip">@L["Author"] <strong title="@_proposal.AuthorId"><bdi>@Names.Person(_proposal.AuthorId)</bdi></strong></span>
+      <span class="nr-chip">@L["Updated"] <strong><bdi dir="ltr">@When(_proposal.UpdatedAt)</bdi></strong></span>
+      @if (_proposal.DecidedBy is { } decidedBy)
+      {
+        <span class="nr-chip">@L["Decided by"] <strong title="@decidedBy"><bdi>@Names.Person(decidedBy)</bdi></strong></span>
+      }
+    </div>
+    @if (_proposal.DecisionNote is { Length: > 0 } note)
+    {
+      <p class="nr-alert nr-warning">@L["Moderator's note:"] <bdi>@note</bdi></p>
+    }
+  }
+
+  @if (_changedElsewhere)
+  {
+    <p class="nr-alert nr-warning" role="status">
+      @L["This proposal changed elsewhere. Reload to see it; what you typed and did not save will be lost."]
+      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="ReloadAsync">@L["Reload"]</button>
+    </p>
+  }
+
+  @if (_formProblem is not null)
+  {
+    <p class="nr-alert nr-warning" role="status">@_formProblem</p>
+  }
+
+  @if (_values is not null)
+  {
+    var editable = Editable;
+    <section class="mud-paper mud-elevation-1 nr-card">
+      @if (editable)
+      {
+        <div class="mud-input-control nr-field">
+          <label class="mud-input-label" for="nr-unit">@L["Unit"] *</label>
+          <UnitSelect Id="nr-unit" Names="Names" Units="Access.Units(Perms.Propose, Names.Units)" Value="_unitId" ValueChanged="v => _unitId = v" Disabled="Busy" />
+        </div>
+      }
+      <FormFields @key="_values" Values="_values" Problems="Problems" Disabled="@(!editable || Busy)" L="L" />
+      <CategoryChooser Names="Names" Chosen="_categories" ChosenChanged="c => _categories = c" Label="@L["Suggested categories"]"
+                       Disabled="@(!editable || Busy)" L="L" />
+
+      @if (editable)
+      {
+        <div class="nr-actions">
+          <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SubmitAsync" disabled="@Busy">
+            @(_proposal?.State == "Returned" ? L["Submit again"] : L["Submit"])
+          </button>
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="SaveAsync" disabled="@Busy">@L["Save draft"]</button>
+          @if (_proposal is not null && Actions.CanDelete)
+          {
+            @if (_confirm == "delete")
+            {
+              <span class="nr-confirm" role="alert">
+                @L["Delete this draft for good?"]
+                <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" @onclick="DeleteAsync" disabled="@Busy">@L["Delete"]</button>
+                <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick='() => _confirm = ""'>@L["Keep it"]</button>
+              </span>
+            }
+            else
+            {
+              <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" @onclick='() => _confirm = "delete"' disabled="@Busy">@L["Delete draft"]</button>
+            }
+          }
+        </div>
+      }
+    </section>
+  }
+
+  @if (_proposal is not null && Actions.CanDecide)
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Approve"]</h2>
+      <p class="mud-typography mud-typography-body2 nr-muted">@L["Each line becomes one post with its own project (at most 10). Contents makes the draft post in your name."]</p>
+      @foreach (var line in _lines)
+      {
+        <div class="nr-line" @key="line">
+          <div class="nr-line-head">
+            <h3 class="mud-typography mud-typography-subtitle2">@L["Post {0}", _lines.IndexOf(line) + 1]</h3>
+            @if (_lines.Count > 1)
+            {
+              <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-small" @onclick="() => _lines.Remove(line)">@L["Remove"]</button>
+            }
+          </div>
+          <PostLineEditor Line="line" Names="Names" Api="Api" L="L" Changed="StateHasChanged" />
+        </div>
+      }
+      <div class="mud-input-control nr-field">
+        <label class="mud-input-label" for="nr-approve-note">@L["Note (optional)"]</label>
+        <div class="mud-input-wrapper"><input id="nr-approve-note" class="mud-input-slot" dir="auto" @bind="_approveNote" /></div>
+      </div>
+      <div class="nr-actions">
+        <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="ApproveAsync"
+                disabled="@(Busy || _lines.Any(l => !l.Complete))">@L["Approve"]</button>
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AddLine"
+                disabled="@(Busy || _lines.Count >= MaxLines)">@L["Add another post"]</button>
+      </div>
+    </section>
+
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Return or cancel"]</h2>
+      <div class="mud-input-control nr-field">
+        <label class="mud-input-label" for="nr-decision-note">@L["Note to the author (required to return)"]</label>
+        <div class="mud-input-wrapper"><textarea id="nr-decision-note" class="mud-input-slot" rows="3" dir="auto" @bind="_decisionNote" @bind:event="oninput"></textarea></div>
+      </div>
+      <div class="nr-actions">
+        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="ReturnAsync"
+                disabled="@(Busy || string.IsNullOrWhiteSpace(_decisionNote))">@L["Return to author"]</button>
+        @if (_confirm == "cancel")
+        {
+          <span class="nr-confirm" role="alert">
+            @L["Cancelling is final: the author cannot submit it again."]
+            <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-medium" @onclick="CancelProposalAsync" disabled="@Busy">@L["Cancel the proposal"]</button>
+            <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick='() => _confirm = ""'>@L["Keep it"]</button>
+          </span>
+        }
+        else
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-medium" @onclick='() => _confirm = "cancel"' disabled="@Busy">@L["Cancel the proposal"]</button>
+        }
+      </div>
+    </section>
+  }
+
+  @if (_projects.Count > 0)
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@L["Post projects"]</h2>
+      <ProjectTable Items="_projects" Names="Names" L="L" />
+    </section>
+  }
+</div>
+
+@code {
+  private const int MaxLines = 10;
+
+  [Parameter] public int? Id { get; set; }
+
+  private ProposalDto? _proposal;
+  private FormDefinition? _form;
+  private string? _formProblem;
+  private FormValues? _values;
+  private List<string> _categories = [];
+  private Guid? _unitId;
+  private List<PostLine> _lines = [];
+  private int _lineNumber;
+  private IReadOnlyList<ProjectDto> _projects = [];
+  private string _approveNote = "";
+  private string _decisionNote = "";
+  private string _confirm = "";
+  private bool _changedElsewhere;
+  private bool _rendered;
+  private int? _loadedId;
+
+  private ProposalActions Actions => _proposal is null
+    ? new ProposalActions(false, false, false)
+    : ProposalActions.For(_proposal.State, _proposal.AuthorId, _proposal.UnitPath, Access);
+
+  private bool Editable => _proposal is null ? Access.Anywhere(Perms.Propose) : Actions.CanEdit;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    _rendered = true;
+    await StartAsync();
+  }
+
+  // The same component serves "new" and "{id}": load again only when the address names another proposal.
+  protected override Task OnParametersSetAsync() => _rendered && Id != _loadedId ? StartAsync() : Task.CompletedTask;
+
+  private async Task StartAsync()
+  {
+    _loadedId = Id;
+    _proposal = null;
+    _values = null;
+    _projects = [];
+    _lines = [];
+    _confirm = _approveNote = _decisionNote = "";
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Units | Lists.Categories | Lists.Kinds);
+      await LoadFormAsync();
+      if (Id is { } id) Show(await Api.GetProposalAsync(id));
+      else Blank();
+      await LoadRelatedAsync();
+    });
+    await WatchAsync();
+  }
+
+  private Task WatchAsync() =>
+    WatchBoardsAsync(_proposal is null ? [] : [_proposal.UnitId]);
+
+  private async Task LoadFormAsync()
+  {
+    var read = await Directory.FormAsync();
+    _form = read.Value ?? FormDefinition.Fallback(L["Title"], L["Body"]);
+    _formProblem = read.Failed switch
+    {
+      null => null,
+      404 => FormNotPublished,
+      403 => L["The proposal form could not be read: your account needs dynamicfields.read. You can edit the title and the body; submitting needs the permission too."],
+      var status => L["The proposal form could not be read from DynamicFields ({0}). You can edit the title and the body and save a draft.", status],
+    };
+  }
+
+  private string FormNotPublished =>
+    L["The newsroom's proposal form is not published yet. Someone with dynamicfields.manage creates the field 'proposal.default' in the DynamicFields field builder (not as a post kind; the recommended definition is docs/proposal.default.json in the NewsRoom repository) and publishes it. Until then you can save drafts, but not submit them."];
+
+  private void Blank()
+  {
+    _values = new FormValues(_form!, null);
+    _categories = [];
+    var units = Access.Units(Perms.Propose, Names.Units).ToList();
+    _unitId = units.Count == 1 ? units[0].Id : null;
+  }
+
+  private void Show(ProposalDto proposal)
+  {
+    _proposal = proposal;
+    _values = new FormValues(_form!, proposal.Values is System.Text.Json.JsonElement values ? values : null);
+    _categories = [.. proposal.SuggestedCategories];
+    _unitId = proposal.UnitId;
+    _changedElsewhere = false;
+    if (_lines.Count == 0) AddLine();
+  }
+
+  private async Task LoadRelatedAsync()
+  {
+    if (_proposal is null) return;
+    await LoadPeopleAsync(UnitsOn(_proposal.UnitPath));
+    _projects = _proposal.State == "Approved"
+      ? [.. (await Api.ListProjectsAsync(proposalId: _proposal.Id, pageSize: 100)).Items]
+      : [];
+  }
+
+  private void AddLine()
+  {
+    if (_lines.Count >= MaxLines) return;
+    _lines.Add(new PostLine
+    {
+      Number = ++_lineNumber,
+      Categories = CategoryChoice.FromSuggestions(_categories, Names.PressOf, Names.Categories.Count > 0),
+    });
+  }
+
+  private Task<bool> ReloadAsync() => RunAsync(async () =>
+  {
+    if (_proposal is null) return;
+    Show(await Api.GetProposalAsync(_proposal.Id));
+    await LoadRelatedAsync();
+  });
+
+  protected override async Task OnBoardChangedAsync()
+  {
+    if (_proposal is null || Busy) return;
+    try
+    {
+      var now = await Api.GetProposalAsync(_proposal.Id);
+      if (now.Version == _proposal.Version)
+      {
+        await LoadRelatedAsync(); // a project of it may have moved on
+        return;
+      }
+      if (Actions.CanEdit) _changedElsewhere = true; // never over what the author is typing
+      else
+      {
+        Show(now);
+        await LoadRelatedAsync();
+      }
+    }
+    catch (NewsRoomApiException)
+    {
+      _changedElsewhere = true;
+    }
+  }
+
+  private System.Text.Json.JsonElement ValuesElement => _values!.ToElement();
+
+  /// <summary>Creates or updates the draft; the page then shows what was saved, at its new version.</summary>
+  private async Task<ProposalDto> PersistAsync()
+  {
+    var unit = _unitId ?? throw new InvalidOperationException(L["Choose the unit the proposal is for."]);
+    var saved = _proposal is null
+      ? await Api.CreateProposalAsync(new NewProposal { UnitId = unit, Values = ValuesElement, SuggestedCategories = _categories })
+      : await Api.EditProposalAsync(_proposal.Id,
+          new ProposalEdit { Version = _proposal.Version, UnitId = unit, Values = ValuesElement, SuggestedCategories = _categories });
+    var isNew = _proposal is null;
+    Show(saved);
+    if (isNew) await WatchAsync();
+    return saved;
+  }
+
+  /// <summary>
+  /// A new proposal's address becomes its own only after an action that worked: the host may make the page anew on an
+  /// address change, which would drop the explanation and the marked values of one that failed.
+  /// </summary>
+  private void MoveToItsAddress()
+  {
+    if (Id is not null || _proposal is null) return;
+    _loadedId = _proposal.Id;
+    Nav.NavigateTo($"newsroom/proposals/{_proposal.Id}", replace: true);
+  }
+
+  private async Task SaveAsync()
+  {
+    var saved = await RunAsync(async () =>
+    {
+      await PersistAsync();
+      await LoadRelatedAsync();
+    }, L["Draft saved."]);
+    if (saved) MoveToItsAddress();
+  }
+
+  private async Task SubmitAsync()
+  {
+    var submitted = await RunAsync(async () =>
+    {
+      var saved = await PersistAsync();
+      Show(await Api.SubmitProposalAsync(saved.Id, new Submission { Version = saved.Version }));
+    }, L["Proposal submitted."]);
+    if (submitted) MoveToItsAddress();
+
+    // 409 while the form is unpublished: say what to do about it, whatever the server's sentence was.
+    if (!submitted && FailedStatus == 409 && Error?.Contains(FormDefinition.FormKey, StringComparison.Ordinal) == true)
+    {
+      _formProblem = FormNotPublished;
+      Error = L["The proposal was saved but not submitted."];
+    }
+  }
+
+  private async Task DeleteAsync()
+  {
+    if (_proposal is null) return;
+    if (await RunAsync(() => Api.DeleteProposalAsync(_proposal.Id, _proposal.Version), L["Draft deleted."]))
+      Nav.NavigateTo("newsroom/proposals");
+  }
+
+  private Task<bool> ApproveAsync() => RunAsync(async () =>
+  {
+    var approval = new Approval
+    {
+      Version = _proposal!.Version,
+      Note = string.IsNullOrWhiteSpace(_approveNote) ? null : _approveNote.Trim(),
+      Projects = [.. _lines.Select(l => new ApprovedPost { PostKind = l.Kind, SectionId = l.SectionId!.Value, Categories = l.Categories })],
+    };
+    var result = await Api.ApproveProposalAsync(_proposal.Id, approval);
+    Show(result.Proposal);
+    _projects = [.. result.Projects];
+    // Approved even when a draft post failed: each project says so and offers the retry on its page.
+    if (result.Projects.Any(p => p.PostId is null))
+      await MudTail.ToastAsync(L["Approved, but a draft post is missing: open the project to see why and retry."], "warning");
+    else
+      await MudTail.ToastAsync(L["Approved."], "success");
+  });
+
+  private async Task ReturnAsync()
+  {
+    if (await RunAsync(async () => Show(await Api.ReturnProposalAsync(_proposal!.Id,
+          new ReturnDecision { Version = _proposal.Version, Note = _decisionNote.Trim() })), L["Returned to the author."]))
+      _decisionNote = "";
+  }
+
+  private async Task CancelProposalAsync()
+  {
+    if (await RunAsync(async () => Show(await Api.CancelProposalAsync(_proposal!.Id,
+          new CancelDecision { Version = _proposal.Version, Note = string.IsNullOrWhiteSpace(_decisionNote) ? null : _decisionNote.Trim() })),
+          L["Proposal cancelled."]))
+      _confirm = _decisionNote = "";
+  }
+}
