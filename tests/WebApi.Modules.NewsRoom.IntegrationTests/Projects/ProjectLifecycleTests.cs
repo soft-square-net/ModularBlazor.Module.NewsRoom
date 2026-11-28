@@ -202,6 +202,75 @@ public sealed class ProjectLifecycleTests : IDisposable
         (await _world.ReportAsync(project.Id, "Published")).IsSuccess.ShouldBeTrue();
     }
 
+    /// <summary>Scheduled by hand before any workflow of the project reported: it must not stay open for work.</summary>
+    [Fact]
+    public async Task APostScheduledBeforeTheWorkflowReportsKeepsTheProjectScheduled()
+    {
+        var project = await _world.ProjectAsync();
+
+        await PostStateAsync(project.PostId!.Value, "Submitted", 2);
+        await PostStateAsync(project.PostId!.Value, "Scheduled", 6);
+
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("Scheduled");
+        // The workflow that starts now, or read the project before the news came, cannot reopen it.
+        (await _world.ReportAsync(project.Id, "InProduction")).Status.ShouldBe(ResultStatus.Conflict);
+        (await _world.ReportAsync(project.Id, "ReadyForDesk")).Status.ShouldBe(ResultStatus.Conflict);
+        // Its report of the schedule is a no-op.
+        (await _world.ReportAsync(project.Id, "Scheduled")).IsSuccess.ShouldBeTrue();
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("Scheduled");
+        (await _world.OutboxAsync(NewsRoomEventTypes.ProjectStateChanged))
+            .Select(e => e.DataAs<ProjectStateChanged>()).OrderBy(c => c.Version).Select(c => (c.PreviousState, c.State))
+            .ShouldBe([(null, "Approved"), ("Approved", "Scheduled")]);
+
+        await PostStateAsync(project.PostId!.Value, "Published", 7);
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("Published");
+    }
+
+    [Fact]
+    public async Task AModeratorsFixOfAPostThatIsStillScheduledDoesNotReopenTheProject()
+    {
+        var project = await _world.ProjectAsync();
+        (await _world.ReportAsync(project.Id, "NeedsModeration", reason: "No category of the Section")).IsSuccess.ShouldBeTrue();
+        await PostStateAsync(project.PostId!.Value, "Scheduled", 6);
+        var waiting = await _world.ReadAsync(project.Id);
+        waiting.State.ShouldBe("NeedsModeration");
+
+        var corrected = await _world.FixAsync(project.Id, waiting.Version, section: Sport, categories: ["sport"]);
+
+        corrected.Value.State.ShouldBe("Scheduled");
+        corrected.Value.ApprovalNumber.ShouldBe(2);
+        // The workflow still hears of the new approval.
+        (await _world.OutboxAsync(NewsRoomEventTypes.ProjectReapproved)).ShouldHaveSingleItem();
+        (await _world.ReportAsync(project.Id, "InProduction", approval: 2)).Status.ShouldBe(ResultStatus.Conflict);
+    }
+
+    [Theory]
+    [InlineData("Approved", "ReadyForDesk")]
+    [InlineData("AwaitingDeskReapproval", "ReadyForDesk")]
+    [InlineData("Returned", "InProduction")]
+    public async Task APostTakenOffTheScheduleMovesItsProjectOn(string postState, string expected)
+    {
+        var project = await _world.ProjectAsync();
+        (await _world.ReportAsync(project.Id, "InProduction")).IsSuccess.ShouldBeTrue();
+        await PostStateAsync(project.PostId!.Value, "Scheduled", 6);
+
+        await PostStateAsync(project.PostId!.Value, postState, 7);
+
+        (await _world.ReadAsync(project.Id)).State.ShouldBe(expected);
+    }
+
+    [Fact]
+    public async Task AScheduleHeardOfAfterItWasTakenBackIsIgnored()
+    {
+        var project = await _world.ProjectAsync();
+        (await _world.ReportAsync(project.Id, "InProduction")).IsSuccess.ShouldBeTrue();
+
+        await PostStateAsync(project.PostId!.Value, "Approved", 7); // unscheduled again
+        await PostStateAsync(project.PostId!.Value, "Scheduled", 6);
+
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("InProduction");
+    }
+
     [Fact]
     public async Task ContentsCategoryChangeIsMirroredWithoutAStateChange()
     {

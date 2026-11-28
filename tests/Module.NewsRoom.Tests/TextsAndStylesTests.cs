@@ -108,6 +108,15 @@ public partial class TextsAndStylesTests
     }
 
     [Fact]
+    public void My_proposals_is_in_the_menu_only_for_those_who_can_propose()
+    {
+        var link = typeof(NewsRoomPageBase).Assembly.GetCustomAttributes<MenuLinkAttribute>()
+            .Single(a => a.Href == "newsroom/proposals");
+
+        link.Permissions.ShouldBe(["newsroom.propose"]);
+    }
+
+    [Fact]
     public void The_arabic_file_ships_inside_the_module()
     {
         using var stream = typeof(NewsRoomPageBase).Assembly.GetManifestResourceStream("i18n/ar.json");
@@ -146,7 +155,8 @@ public partial class TextsAndStylesTests
 
         routes.ShouldBe(
         [
-            "/newsroom", "/newsroom/proposals", "/newsroom/proposals/new", "/newsroom/proposals/{Id:int}", "/newsroom/queue", "/newsroom/projects",
+            "/newsroom", "/newsroom/proposals", "/newsroom/proposals/new", "/newsroom/proposals/{Id:int}", "/newsroom/queue",
+            "/newsroom/queue/{Id:int}", "/newsroom/projects",
             "/newsroom/projects/{Id:guid}", "/newsroom/admin/bindings", "/newsroom/admin/routing", "/newsroom/admin/workload",
         ], ignoreOrder: true);
     }

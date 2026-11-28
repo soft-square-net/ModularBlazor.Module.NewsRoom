@@ -13,7 +13,8 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
 // The menu (it replaces the NavTitle entry): one group with a link per page.
 [assembly: MenuGroup("newsroom", "NewsRoom", Icon = "newspaper", Order = 50)]
 // "newsroom/proposals", not "newsroom": the menu marks a link by prefix, so "newsroom" would be marked on every page.
-[assembly: MenuLink("proposals", "My proposals", "newsroom/proposals", Parent = "newsroom", Icon = "lightbulb", Order = 10)]
+[assembly: MenuLink("proposals", "My proposals", "newsroom/proposals", Parent = "newsroom", Icon = "lightbulb", Order = 10,
+    Permissions = new[] { "newsroom.propose" })]
 [assembly: MenuLink("queue", "Moderation queue", "newsroom/queue", Parent = "newsroom", Icon = "rule", Order = 20,
     Permissions = new[] { "newsroom.moderate" })]
 [assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "article", Order = 30,

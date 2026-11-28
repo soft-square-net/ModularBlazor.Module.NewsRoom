@@ -45,7 +45,7 @@
             @foreach (var p in _items)
             {
               <tr @key="p.Id">
-                <td><a class="nr-link" href="newsroom/proposals/@p.Id"><bdi>@(p.Title ?? L["(no title)"])</bdi></a></td>
+                <td><a class="nr-link" href="@ProposalPaths.InQueue(p.Id)"><bdi>@(p.Title ?? L["(no title)"])</bdi></a></td>
                 <td><bdi>@Names.Unit(p.UnitId)</bdi></td>
                 <td title="@p.AuthorId"><bdi>@Names.Person(p.AuthorId)</bdi></td>
                 <td><bdi>@Names.CategoryList(p.SuggestedCategories)</bdi></td>

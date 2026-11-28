@@ -83,6 +83,12 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     /// <summary>The newest post version whose state event was applied: older ones arriving late are ignored.</summary>
     public int ContentStateVersion { get; private set; }
 
+    /// <summary>
+    /// The newest state event said the post is scheduled. A project that cannot follow it then (NeedsModeration) does as
+    /// soon as it is approved again.
+    /// </summary>
+    public bool PostScheduled { get; private set; }
+
     /// <summary>The same for category events, which are ordered on their own.</summary>
     public int ContentCategoriesVersion { get; private set; }
 
@@ -274,6 +280,8 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
             Move(ProjectState.Approved, by, ApprovalNote, now);
             // Without a draft there is no workflow yet: attaching the draft announces it.
             if (PostId is not null) Raise(new ProjectWasReady(Snapshot(), true));
+            // The schedule outlived the correction: the project must not stay open for work (ContentDesigner publishes then).
+            if (PostScheduled) Move(ProjectState.Scheduled, by, null, now);
         }
         else
         {
@@ -293,20 +301,34 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     }
 
     /// <summary>
-    /// Content says the post is now scheduled or published (<c>content.post-state-changed.v1</c>). Content owns the post, so
-    /// this is followed wherever it was done. Returns true when the project moved.
+    /// Content says the post changed its state (<c>content.post-state-changed.v1</c>). Content owns the post, so this is
+    /// followed wherever it was done. A project is Scheduled for as long as its post is, also one still Approved: its
+    /// workflow may not have started, or not reported yet. When the schedule is taken back, the project goes to the desk
+    /// (ReadyForDesk), or back InProduction with a returned post. Events arrive in any order; only a newer one counts.
+    /// Returns true when the project moved.
     /// </summary>
     public bool ReflectPostState(string? postState, int postVersion, string by, DateTimeOffset now)
     {
         if (postVersion <= ContentStateVersion) return false;
         ContentStateVersion = postVersion;
+        var wasScheduled = PostScheduled;
+        PostScheduled = postState == "Scheduled";
         ProjectState? next = postState switch
         {
             "Published" when !IsFinal => ProjectState.Published,
-            "Scheduled" when State is ProjectState.InProduction or ProjectState.ReadyForDesk => ProjectState.Scheduled,
+            "Scheduled" when State is ProjectState.Approved or ProjectState.InProduction or ProjectState.ReadyForDesk =>
+                ProjectState.Scheduled,
+            "Returned" or "Draft" when State == ProjectState.Scheduled => ProjectState.InProduction,
+            "Approved" or "AwaitingDeskReapproval" or "Submitted" or "Accepted" or "InReview" when State == ProjectState.Scheduled =>
+                ProjectState.ReadyForDesk,
             _ => null
         };
-        if (next is not { } state) return false;
+        if (next is not { } state)
+        {
+            // A decision being made from the earlier value must not be saved over this one.
+            if (wasScheduled != PostScheduled) Touch(now);
+            return false;
+        }
         Move(state, by, null, now);
         return true;
     }

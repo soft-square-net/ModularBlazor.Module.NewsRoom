@@ -75,6 +75,45 @@ public sealed record ProposalActions(bool CanEdit, bool CanDelete, bool CanDecid
     }
 }
 
+/// <summary>One link back from a proposal's page. <paramref name="Title"/> is an English text key.</summary>
+public sealed record BackLink(string Href, string Title);
+
+/// <summary>
+/// A proposal has two addresses: its author's, under "My proposals", and the moderator's, under the moderation queue. The
+/// menu marks the entry whose address starts the page's, so the address says which of the two the reader came to.
+/// </summary>
+public static class ProposalPaths
+{
+    public const string Mine = "newsroom/proposals";
+    public const string Queue = "newsroom/queue";
+
+    public static string InQueue(int id) => $"{Queue}/{id}";
+
+    /// <summary>Whether this reader reads it as its moderator: someone else's proposal, of a unit they moderate.</summary>
+    public static bool Moderates(string authorId, string unitPath, Access access) =>
+        authorId != access.UserId && access.On(Perms.Moderate, unitPath);
+
+    /// <summary>Where a link to a proposal leads this reader.</summary>
+    public static string Of(int id, string authorId, string unitPath, Access access) =>
+        Moderates(authorId, unitPath, access) ? InQueue(id) : $"{Mine}/{id}";
+
+    /// <summary>
+    /// The links back from a proposal's page. At the moderator's address: the queue only. Otherwise "My proposals" for
+    /// whoever can propose, the queue for a moderator, and the post projects for someone who is neither.
+    /// </summary>
+    public static IReadOnlyList<BackLink> Back(bool fromQueue, Access access)
+    {
+        var queue = new BackLink(Queue, "Moderation queue");
+        var moderator = access.Anywhere(Perms.Moderate);
+        if (fromQueue && moderator) return [queue];
+        List<BackLink> links = [];
+        if (access.Anywhere(Perms.Propose)) links.Add(new BackLink(Mine, "My proposals"));
+        if (moderator) links.Add(queue);
+        if (links.Count == 0) links.Add(new BackLink("newsroom/projects", "Post projects"));
+        return links;
+    }
+}
+
 /// <summary>What the pages offer on a post project. Project moderators moderate the <b>proposal's</b> unit.</summary>
 public sealed record ProjectActions(bool CanFix, bool CanKill, bool CanDraft, bool CanAbandonEarlier)
 {
