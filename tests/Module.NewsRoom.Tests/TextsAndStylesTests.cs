@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using soft.square.net.ModularBlazor.Abstractions;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.Module.NewsRoom.Tests;
@@ -37,6 +38,7 @@ public partial class TextsAndStylesTests
         foreach (var file in Sources("*.razor").Concat(Sources("*.cs")))
             keys.AddRange(LocalizedText().Matches(File.ReadAllText(file)).Select(m => Regex.Unescape(m.Groups[1].Value)));
         keys.AddRange(ProposalStateText.All);
+        keys.AddRange(ProjectStateText.All);
 
         var assembly = typeof(NewsRoomPageBase).Assembly;
         keys.AddRange(assembly.GetCustomAttributes<MenuLinkAttribute>().Select(a => a.Title));
@@ -50,6 +52,9 @@ public partial class TextsAndStylesTests
 
     [Fact]
     public void Every_state_of_a_proposal_has_a_text() => ProposalStateText.All.ShouldBe(Enum.GetNames<ProposalState>(), ignoreOrder: true);
+
+    [Fact]
+    public void Every_state_of_a_project_has_a_text() => ProjectStateText.All.ShouldBe(Enum.GetNames<ProjectState>(), ignoreOrder: true);
 
     [Fact]
     public void Every_text_has_an_arabic_translation()

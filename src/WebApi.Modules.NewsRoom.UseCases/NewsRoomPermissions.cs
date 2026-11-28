@@ -12,11 +12,15 @@ public static class NewsRoomPermissions
     public const string Projects = "newsroom.projects";
     public const string Manage = "newsroom.manage";
 
+    /// <summary>For the workflow's service client (<c>elsa-workflows</c>), granted tenant-wide.</summary>
+    public const string Workflow = "newsroom.workflow";
+
     public static IReadOnlyList<PermissionDefinition> All { get; } =
     [
         new(Propose, "Write and submit proposals in the units it is granted on, and the units below them."),
-        new(Moderate, "Return and cancel the submitted proposals of the units it is granted on, and the units below them."),
-        new(Projects, "Follow the post projects of the units it is granted on, and the units below them (not used yet)."),
-        new(Manage, "Set up the newsroom: workflow bindings and routing rules (not used yet).")
+        new(Moderate, "Approve, return and cancel the submitted proposals of the units it is granted on, and the units below them, and correct or kill the post projects they became."),
+        new(Projects, "Follow the post projects of the units it is granted on, and the units below them."),
+        new(Manage, "Set up the newsroom: workflow bindings and routing rules (not used yet)."),
+        new(Workflow, "For the workflow service: read post projects and their proposals, and report each project's state. Grant it tenant-wide.")
     ];
 }

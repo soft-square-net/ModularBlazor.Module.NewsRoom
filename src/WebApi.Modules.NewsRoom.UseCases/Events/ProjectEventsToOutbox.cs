@@ -1,0 +1,60 @@
+using soft.square.net.NewsRoom.Contracts;
+using soft.square.net.Organization.Contracts;
+using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Contracts.WorkItems;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+
+namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
+
+/// <summary>A project as the platform's work-item contract sees it: <c>newsroom:project:{id}</c>, assigned to its Section.</summary>
+public static class ProjectWorkItem
+{
+    public static WorkItemSnapshot Of(ProjectSnapshot p) =>
+        new(new WorkItemRef(NewsRoomWorkItems.Module, NewsRoomWorkItems.Project, p.ProjectId.ToString("D")), p.Title,
+            p.State.ToString(), WorkItemAssignee.Unit(UnitPaths.Id(p.SectionId)), null, UnitPaths.Id(p.SectionId));
+}
+
+/// <summary>
+/// <c>newsroom.project-state-changed.v1</c> and, for a change (not the creation), <c>newsroom.work-item-state-changed.v1</c>:
+/// added to the outbox by the save that makes the change.
+/// </summary>
+public sealed class ProjectStateToOutbox(IIntegrationEvents events) : IDomainEventHandler<ProjectStateWasChanged>
+{
+    public Task HandleAsync(ProjectStateWasChanged e, CancellationToken cancellationToken)
+    {
+        var p = e.Project;
+        events.Publish(NewsRoomEventTypes.ProjectStateChanged,
+            new ProjectStateChanged(p.ProjectId, p.ProposalId, p.Version, p.ApprovalNumber, e.Previous?.ToString(), p.State.ToString(),
+                p.PostId, p.PostKind, p.SectionId, p.SectionPath, p.Title, e.By, e.Reason, e.At),
+            NewsRoomEventTypes.ProjectSubject(p.ProjectId), p.SectionPath);
+        if (e.Previous is { } previous)
+            events.PublishWorkItemStateChanged(ProjectWorkItem.Of(p), previous.ToString(), p.SectionPath);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary><c>newsroom.work-item-assigned.v1</c>: the project's Section, at creation and when it changes.</summary>
+public sealed class ProjectAssignedToOutbox(IIntegrationEvents events) : IDomainEventHandler<ProjectWasAssigned>
+{
+    public Task HandleAsync(ProjectWasAssigned e, CancellationToken cancellationToken)
+    {
+        events.PublishWorkItemAssigned(ProjectWorkItem.Of(e.Project),
+            e.PreviousSectionId is { } previous ? WorkItemAssignee.Unit(UnitPaths.Id(previous)) : null, e.Project.SectionPath);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary><c>newsroom.project-approved.v1</c> and <c>newsroom.project-reapproved.v1</c>: what a workflow starts from.</summary>
+public sealed class ProjectReadyToOutbox(IIntegrationEvents events) : IDomainEventHandler<ProjectWasReady>
+{
+    public Task HandleAsync(ProjectWasReady e, CancellationToken cancellationToken)
+    {
+        var p = e.Project;
+        events.Publish(e.Again ? NewsRoomEventTypes.ProjectReapproved : NewsRoomEventTypes.ProjectApproved,
+            new ProjectApproved(p.ProjectId, p.ProposalId, p.Version, p.ApprovalNumber, p.PostId!.Value, p.PostPublicId!, p.PostKind,
+                p.SectionId, p.SectionPath, p.Categories, p.Title, p.ProposalAuthorId, p.ProposalUnitId, p.ProposalUnitPath,
+                p.ApprovedBy, p.ApprovedAt, p.ApprovalNote),
+            NewsRoomEventTypes.ProjectSubject(p.ProjectId), p.SectionPath);
+        return Task.CompletedTask;
+    }
+}

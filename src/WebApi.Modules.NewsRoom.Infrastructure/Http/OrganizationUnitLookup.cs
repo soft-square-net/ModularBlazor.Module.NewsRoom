@@ -11,7 +11,7 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Http;
 /// <summary>
 /// <see cref="IUnitLookup"/> over Organization's local read API (the deployment's replica of the org tree), through the
 /// gateway (<c>{NewsRoom:ApiBaseUrl}/api/organization/local/units/...</c>) with <see cref="HttpUnitDirectory"/>, never in
-/// process, as the caller. Asked only when a proposal is filed under a unit, so nothing is cached. A unit outside the
+/// process, as the caller. Asked only when a proposal or a project is given a unit, so nothing is cached. A unit outside the
 /// tenant (one of its root's read-only ancestors) counts as unknown.
 /// </summary>
 public sealed class OrganizationUnitLookup(HttpClient http, IHttpContextAccessor accessor, ITenantContext tenant,
@@ -32,7 +32,7 @@ public sealed class OrganizationUnitLookup(HttpClient http, IHttpContextAccessor
                 http.DefaultRequestHeaders.CopyCaller(accessor, tenant);
             }
             var found = await new HttpUnitDirectory(http).GetAsync(unitId, ct);
-            return found is { InTenant: true } ? new UnitInfo(found.Id, found.Path) : null;
+            return found is { InTenant: true } ? new UnitInfo(found.Id, found.Path, found.TypeKey) : null;
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException
                                       || (e is TaskCanceledException && !ct.IsCancellationRequested))

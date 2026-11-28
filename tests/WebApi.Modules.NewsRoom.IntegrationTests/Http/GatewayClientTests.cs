@@ -148,7 +148,7 @@ public class GatewayClientTests
 
         var unit = await Units(gateway).FindAsync(id, Ct);
 
-        unit.ShouldBe(new UnitInfo(id, $"/{id:N}"));
+        unit.ShouldBe(new UnitInfo(id, $"/{id:N}", "section"));
         var request = gateway.Requests.ShouldHaveSingleItem();
         request.Path.ShouldBe($"/api/organization/local/units/{id}");
         request.Authorization.ShouldBe("Bearer caller-token");

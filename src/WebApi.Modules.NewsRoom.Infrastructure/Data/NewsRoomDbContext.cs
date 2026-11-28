@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
@@ -23,6 +24,8 @@ public sealed class NewsRoomDbContext(DbContextOptions<NewsRoomDbContext> option
     protected override bool UsesIntegrationEvents => true;
 
     public DbSet<Proposal> Proposals => Set<Proposal>();
+
+    public DbSet<PostProject> Projects => Set<PostProject>();
 
     protected override void ConfigureModel(ModelBuilder modelBuilder)
     {

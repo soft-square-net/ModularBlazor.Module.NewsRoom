@@ -1,0 +1,361 @@
+using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
+
+namespace soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+
+/// <summary>
+/// One post a proposal became, followed from approval to publication: NewsRoom's work item
+/// (<c>newsroom:project:{id}</c>). Content owns the post itself; the project keeps its id, the kind, the Section that
+/// produces it and the categories.
+/// <para>The id is made here, not by the database, so the events of the save that creates it can name it.</para>
+/// <para>The draft post is made in Content after the project is saved. While a request for it may be under way, or its
+/// outcome is unknown, the project remembers who asked and since when (<see cref="DraftBy"/>,
+/// <see cref="DraftStartedAt"/>), so a retry looks for that post before it makes another.</para>
+/// </summary>
+public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
+{
+    public const int PostKindMaxLength = 64;
+    public const int PostPublicIdMaxLength = 64;
+    public const int ReasonMaxLength = Proposal.NoteMaxLength;
+    public const int ErrorMaxLength = 1000;
+
+    private PostProject() { } // EF Core
+
+    public string TenantId { get; set; } = "";
+
+    public int ProposalId { get; private set; }
+    public string ProposalAuthorId { get; private set; } = "";
+
+    /// <summary>The proposal's unit, whose moderators decide about the project.</summary>
+    public Guid ProposalUnitId { get; private set; }
+    public string ProposalUnitPath { get; private set; } = "";
+
+    /// <summary>The proposal's title, which the draft post gets.</summary>
+    public string Title { get; private set; } = "";
+
+    /// <summary>A DynamicFields root post field key, such as <c>post.news</c>.</summary>
+    public string PostKind { get; private set; } = "";
+
+    /// <summary>The Section that produces the post. The workflow, not NewsRoom, puts the post in it.</summary>
+    public Guid SectionId { get; private set; }
+    public string SectionPath { get; private set; } = "";
+
+    /// <summary>The post's categories (Content ids), one per line, the primary one first.</summary>
+    public string CategoryList { get; private set; } = "";
+    public IReadOnlyList<string> Categories => CategoryList.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    public ProjectState State { get; private set; }
+
+    /// <summary>1 at approval, plus one each time a moderator approves it again after NeedsModeration.</summary>
+    public int ApprovalNumber { get; private set; }
+
+    /// <summary>Why it is in its state, when whoever moved it said.</summary>
+    public string? StateReason { get; private set; }
+
+    public string ApprovedBy { get; private set; } = "";
+    public DateTimeOffset ApprovedAt { get; private set; }
+    public string? ApprovalNote { get; private set; }
+
+    /// <summary>The draft post in Content; null until it is made.</summary>
+    public int? PostId { get; private set; }
+    public string? PostPublicId { get; private set; }
+
+    /// <summary>Who asked Content for the draft, while the outcome is not known.</summary>
+    public string? DraftBy { get; private set; }
+
+    /// <summary>When the first request of unknown outcome was made: a post made since may be this project's.</summary>
+    public DateTimeOffset? DraftStartedAt { get; private set; }
+
+    /// <summary>Until then a request may still be running, so no other one starts.</summary>
+    public DateTimeOffset? DraftLeaseUntil { get; private set; }
+
+    /// <summary>What went wrong the last time the draft was asked for; null once it exists.</summary>
+    public string? DraftError { get; private set; }
+
+    /// <summary>The newest post version whose state event was applied: older ones arriving late are ignored.</summary>
+    public int ContentStateVersion { get; private set; }
+
+    /// <summary>The same for category events, which are ordered on their own.</summary>
+    public int ContentCategoriesVersion { get; private set; }
+
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset UpdatedAt { get; private set; }
+
+    /// <summary>Bumped by every change; a concurrency token.</summary>
+    public int Version { get; private set; }
+
+    /// <summary>A request for the draft has no known outcome yet.</summary>
+    public bool DraftPending => PostId is null && DraftStartedAt is not null;
+
+    public bool IsFinal => State is ProjectState.Published or ProjectState.Killed;
+
+    /// <summary>One line of an approval.</summary>
+    public static PostProject Approve(Proposal proposal, string postKind, Guid sectionId, string sectionPath,
+        IReadOnlyList<string> categories, string by, string? note, DateTimeOffset now)
+    {
+        if (proposal.State != ProposalState.Approved) throw new DomainException("Only an approved proposal has projects.");
+        var project = new PostProject
+        {
+            Id = Guid.CreateVersion7(now),
+            ProposalId = proposal.Id,
+            ProposalAuthorId = proposal.AuthorId,
+            ProposalUnitId = proposal.UnitId,
+            ProposalUnitPath = proposal.UnitPath,
+            Title = proposal.Title!,
+            State = ProjectState.Approved,
+            ApprovalNumber = 1,
+            ApprovedBy = by,
+            ApprovedAt = now,
+            ApprovalNote = Text(note),
+            CreatedAt = now,
+            UpdatedAt = now,
+            Version = 1
+        };
+        project.SetKind(postKind);
+        project.SetSection(sectionId, sectionPath);
+        project.SetCategories(categories);
+        project.Raise(new ProjectWasAssigned(project.Snapshot(), null));
+        project.Raise(new ProjectStateWasChanged(project.Snapshot(), null, by, project.ApprovalNote, now));
+        return project;
+    }
+
+    /// <summary>
+    /// Claims the right to ask Content for the draft until <paramref name="lease"/> has passed. Returns true when an
+    /// earlier request by the same user has no known outcome, so its post must be looked for first. Another user cannot
+    /// see that user's drafts, so theirs needs <paramref name="abandonEarlier"/>: a statement that no post came of it.
+    /// </summary>
+    public bool BeginDraft(string by, DateTimeOffset now, TimeSpan lease, bool abandonEarlier)
+    {
+        if (PostId is not null) throw new DomainException("The project already has its draft post.");
+        if (State != ProjectState.Approved) throw new DomainException($"A draft post is made for an approved project; this one is {State}.");
+        if (DraftLeaseUntil > now) throw new DomainException("The draft post is already being asked for; try again in a moment.");
+        var earlier = DraftStartedAt is not null && DraftBy == by;
+        if (DraftStartedAt is not null && !earlier && !abandonEarlier)
+            throw new DomainException(
+                $"An earlier request for the draft, by user '{DraftBy}', has no known outcome. Ask that user to retry, which finds " +
+                "the post if it was made; or, after checking in Content that it was not, retry with abandonEarlier.");
+
+        DraftBy = by;
+        if (!earlier) DraftStartedAt = now;
+        DraftLeaseUntil = now + lease;
+        Touch(now);
+        return earlier;
+    }
+
+    /// <summary>Content certainly made no post: the next request starts afresh.</summary>
+    public void DraftNotMade(string error, DateTimeOffset now)
+    {
+        DraftBy = null;
+        DraftStartedAt = null;
+        DraftLeaseUntil = null;
+        DraftError = Cut(error);
+        Touch(now);
+    }
+
+    /// <summary>
+    /// The outcome is unknown (or an earlier one still is). With <paramref name="release"/> nothing was sent this time, so
+    /// the next request need not wait for the lease.
+    /// </summary>
+    public void DraftUnknown(string error, bool release, DateTimeOffset now)
+    {
+        if (release) DraftLeaseUntil = null;
+        DraftError = Cut(error);
+        Touch(now);
+    }
+
+    /// <summary>Content made the draft. An approved project is now ready for its workflow.</summary>
+    public void AttachDraft(int postId, string publicId, DateTimeOffset now)
+    {
+        if (PostId is not null) throw new DomainException("The project already has its draft post.");
+        if (postId <= 0 || string.IsNullOrWhiteSpace(publicId) || publicId.Length > PostPublicIdMaxLength)
+            throw new DomainException("A draft post has an id and a public id.");
+        PostId = postId;
+        PostPublicId = publicId;
+        DraftBy = null;
+        DraftStartedAt = null;
+        DraftLeaseUntil = null;
+        DraftError = null;
+        Touch(now);
+        // A project killed while the request ran keeps the post's id, and starts no workflow.
+        if (State == ProjectState.Approved) Raise(new ProjectWasReady(Snapshot(), false));
+    }
+
+    /// <summary>
+    /// The workflow reports where the project is. <paramref name="approvalNumber"/> is the approval it works on, so a late
+    /// call about an earlier one changes nothing. False: the project is already there.
+    /// </summary>
+    public bool Report(ProjectState state, int approvalNumber, string? reason, string by, DateTimeOffset now)
+    {
+        if (state is ProjectState.Approved or ProjectState.Killed)
+            throw new DomainException($"{state} is a moderator's decision, not a workflow report.");
+        if (approvalNumber != ApprovalNumber)
+            throw new DomainException($"This is about approval {approvalNumber}, but the project is at approval {ApprovalNumber}; read it again.");
+        if (State == state) return false;
+        if (!CanReport(State, state)) throw new DomainException($"A project that is {State} cannot become {state}.");
+        if (PostId is null && state != ProjectState.NeedsModeration)
+            throw new DomainException($"The project has no draft post yet, so it cannot become {state}.");
+        var text = Text(reason);
+        if (state == ProjectState.NeedsModeration && text is null)
+            throw new DomainException("Returning a project to the moderator needs a reason.");
+        Move(state, by, text, now);
+        return true;
+    }
+
+    private static bool CanReport(ProjectState from, ProjectState to) => from switch
+    {
+        ProjectState.Approved => to is ProjectState.InProduction or ProjectState.NeedsModeration,
+        ProjectState.InProduction => to is ProjectState.ReadyForDesk or ProjectState.NeedsModeration,
+        ProjectState.ReadyForDesk => to is ProjectState.InProduction or ProjectState.Scheduled or ProjectState.Published
+            or ProjectState.NeedsModeration,
+        ProjectState.Scheduled => to is ProjectState.Published or ProjectState.NeedsModeration,
+        _ => false
+    };
+
+    /// <summary>
+    /// A moderator may correct a project that waits for them (NeedsModeration), or one that has no draft post yet.
+    /// </summary>
+    public void CheckCanFix(string? postKind)
+    {
+        if (State != ProjectState.NeedsModeration && !(State == ProjectState.Approved && PostId is null))
+            throw new DomainException(
+                $"A moderator corrects a project in NeedsModeration, or one without its draft post; this one is {State}.");
+        if (DraftPending)
+            throw new DomainException("The request for the draft post has no known outcome yet: retry the draft first.");
+        if (postKind is not null && postKind != PostKind && PostId is not null)
+            throw new DomainException("The kind cannot change once the draft post exists.");
+    }
+
+    /// <summary>
+    /// The moderator's correction. From NeedsModeration it is a new approval (the workflow checks again); a project without
+    /// its draft just keeps the corrected values.
+    /// </summary>
+    public void Fix(string postKind, Guid sectionId, string sectionPath, IReadOnlyList<string> categories, string by, string? note,
+        DateTimeOffset now)
+    {
+        CheckCanFix(postKind);
+        var previousSection = SectionId;
+        SetKind(postKind);
+        SetSection(sectionId, sectionPath);
+        SetCategories(categories);
+        DraftError = null;
+
+        if (State == ProjectState.NeedsModeration)
+        {
+            ApprovalNumber++;
+            ApprovedBy = by;
+            ApprovedAt = now;
+            ApprovalNote = Text(note);
+            Move(ProjectState.Approved, by, ApprovalNote, now);
+            // Without a draft there is no workflow yet: attaching the draft announces it.
+            if (PostId is not null) Raise(new ProjectWasReady(Snapshot(), true));
+        }
+        else Touch(now);
+
+        if (previousSection != SectionId) Raise(new ProjectWasAssigned(Snapshot(), previousSection));
+    }
+
+    /// <summary>A moderator stops it for good, any time before it is published.</summary>
+    public void Kill(string by, string? reason, DateTimeOffset now)
+    {
+        if (IsFinal) throw new DomainException($"A project can be killed before it is published; this one is {State}.");
+        var text = Text(reason) ?? throw new DomainException("Killing a project needs a reason.");
+        Move(ProjectState.Killed, by, text, now);
+    }
+
+    /// <summary>
+    /// Content says the post is now scheduled or published (<c>content.post-state-changed.v1</c>). Content owns the post, so
+    /// this is followed wherever it was done. Returns true when the project moved.
+    /// </summary>
+    public bool ReflectPostState(string? postState, int postVersion, string by, DateTimeOffset now)
+    {
+        if (postVersion <= ContentStateVersion) return false;
+        ContentStateVersion = postVersion;
+        ProjectState? next = postState switch
+        {
+            "Published" when !IsFinal => ProjectState.Published,
+            "Scheduled" when State is ProjectState.InProduction or ProjectState.ReadyForDesk => ProjectState.Scheduled,
+            _ => null
+        };
+        if (next is not { } state) return false;
+        Move(state, by, null, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Content says the post's categories changed: the project keeps them. Whether the Section still serves them is the
+    /// workflow's check. Returns true when they differ.
+    /// </summary>
+    public bool ReflectCategories(IReadOnlyList<string> categories, int postVersion, DateTimeOffset now)
+    {
+        if (postVersion <= ContentCategoriesVersion) return false;
+        ContentCategoriesVersion = postVersion;
+        if (IsFinal || categories.Count == 0 || categories.SequenceEqual(Categories, StringComparer.Ordinal)) return false;
+        SetCategories(categories);
+        Touch(now);
+        return true;
+    }
+
+    /// <summary>Organization moved a unit: the stored paths at or below it follow. Not a change of the project.</summary>
+    public bool RebaseUnit(string oldPath, string newPath)
+    {
+        var section = Rebased(SectionPath, oldPath, newPath);
+        var proposal = Rebased(ProposalUnitPath, oldPath, newPath);
+        var changed = section != SectionPath || proposal != ProposalUnitPath;
+        SectionPath = section;
+        ProposalUnitPath = proposal;
+        return changed;
+    }
+
+    private static string Rebased(string path, string oldPath, string newPath) =>
+        path == oldPath || path.StartsWith(oldPath + "/", StringComparison.Ordinal) ? newPath + path[oldPath.Length..] : path;
+
+    public ProjectSnapshot Snapshot() =>
+        new(Id, ProposalId, Version, ApprovalNumber, State, PostId, PostPublicId, PostKind, SectionId, SectionPath, Categories, Title,
+            ProposalAuthorId, ProposalUnitId, ProposalUnitPath, ApprovedBy, ApprovedAt, ApprovalNote);
+
+    private void Move(ProjectState state, string by, string? reason, DateTimeOffset now)
+    {
+        var previous = State;
+        State = state;
+        StateReason = reason;
+        Touch(now);
+        Raise(new ProjectStateWasChanged(Snapshot(), previous, by, reason, now));
+    }
+
+    private void SetKind(string postKind)
+    {
+        var kind = postKind?.Trim() ?? "";
+        if (kind.Length is 0 or > PostKindMaxLength) throw new DomainException("A project has a post kind.");
+        PostKind = kind;
+    }
+
+    private void SetSection(Guid sectionId, string sectionPath)
+    {
+        if (sectionId == Guid.Empty || string.IsNullOrWhiteSpace(sectionPath) || sectionPath.Length > Proposal.UnitPathMaxLength)
+            throw new DomainException("A project has a Section.");
+        SectionId = sectionId;
+        SectionPath = sectionPath;
+    }
+
+    private void SetCategories(IReadOnlyList<string> categories)
+    {
+        var list = categories.Select(c => c?.Trim() ?? "").Distinct(StringComparer.Ordinal).ToList();
+        if (list.Count is 0 or > Proposal.MaxCategories
+            || list.Any(c => c.Length is 0 or > Proposal.CategoryIdMaxLength || c.Any(char.IsControl)))
+            throw new DomainException($"A post is in 1 to {Proposal.MaxCategories} categories.");
+        CategoryList = string.Join('\n', list);
+    }
+
+    private static string? Text(string? text)
+    {
+        var value = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        return value?.Length > ReasonMaxLength ? throw new DomainException($"A note or reason is at most {ReasonMaxLength} characters.") : value;
+    }
+
+    private static string Cut(string text) => text.Length <= ErrorMaxLength ? text : text[..ErrorMaxLength];
+
+    private void Touch(DateTimeOffset now)
+    {
+        UpdatedAt = now;
+        Version++;
+    }
+}

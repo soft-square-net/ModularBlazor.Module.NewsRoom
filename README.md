@@ -7,8 +7,8 @@ members propose stories, moderators of their organization unit decide on them, a
 projects. It is built on platform **1.0.0-preview.8**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
-**What is here now:** proposals up to the moderator's return or cancel. Approval with post projects, workflow bindings
-and routing, and the full client come in later pull requests.
+**What is here now:** proposals, the moderator's decision, and post projects up to publication, with the API the
+workflow service uses. Workflow bindings and routing, and the full client, come in later pull requests.
 
 ## Proposals
 
@@ -17,7 +17,7 @@ A proposal belongs to an Organization unit. Its form is the DynamicFields field 
 they are not checked against Content yet).
 
 ```
-Draft ──submit──► Submitted ──► Approved    (the aggregate only: no endpoint until post projects exist)
+Draft ──submit──► Submitted ──► Approved    (moderator, final: one or more post projects)
                       │  ├────► Cancelled   (moderator, final)
                       │  └────► Returned    (moderator, with a note)
                       ◄──────submit─────── Returned
@@ -33,13 +33,14 @@ Draft ──submit──► Submitted ──► Approved    (the aggregate only:
 | --- | --- | --- |
 | `GET /proposals/mine?state=&page=&pageSize=` | `newsroom.propose` | The caller's proposals, newest first |
 | `GET /proposals/queue?state=&unitId=&page=&pageSize=` | `newsroom.moderate` | The queue of the units the caller moderates (default `Submitted`), oldest first |
-| `GET /proposals/{id}` | `newsroom.propose` or `newsroom.moderate` | One proposal with its values |
+| `GET /proposals/{id}` | `newsroom.propose`, `newsroom.moderate` or `newsroom.workflow` | One proposal with its values |
 | `POST /proposals` `{ unitId, values, suggestedCategories }` | `newsroom.propose` | A new draft: 201 |
 | `PUT /proposals/{id}` `{ version, unitId, values, suggestedCategories }` | `newsroom.propose` | The author's edit |
 | `DELETE /proposals/{id}?version=` | `newsroom.propose` | The author deletes a draft |
 | `POST /proposals/{id}/submit` `{ version }` | `newsroom.propose` | Check against the form, then submit |
 | `POST /proposals/{id}/return` `{ version, note }` | `newsroom.moderate` | Back to the author; the note is required |
 | `POST /proposals/{id}/cancel` `{ version, note }` | `newsroom.moderate` | Refused for good; the note is optional |
+| `POST /proposals/{id}/approve` `{ version, note, projects }` | `newsroom.moderate` | Approve into [post projects](#post-projects) |
 
 A draft may be incomplete. **Submit** can answer:
 
@@ -52,18 +53,91 @@ A draft may be incomplete. **Submit** can answer:
 Creating a proposal, or moving it to another unit, reads the unit from Organization: **400** for a unit the tenant does
 not have, **503** when Organization cannot answer.
 
+## Post projects
+
+Approving makes one **post project** for each post the story becomes:
+`projects: [{ postKind, sectionId, categories }]`, 1 to `NewsRoom:MaxProjectsPerApproval` lines. `postKind` is a
+published DynamicFields root post field (such as `post.news`), `sectionId` an Organization unit of type `section`, and
+`categories` Content category ids of one press, the primary one first (left out: the proposal's suggested categories). A
+bad choice answers **400** naming the field, and a service that cannot answer **503**; nothing is saved either way.
+Whether the Section serves the categories is not checked here: the workflow checks it.
+
+The approved proposal, its projects and their events are **one save**. Each draft post is made in Content right after.
+The answer is `{ proposal, projects }`.
+
+### The draft post
+
+Content makes the post as the **moderator**, who therefore needs Content's author permission in those categories. It
+gets the kind, the categories and the proposal's title (also as the kind's `headline`). The proposal's `image` and `body`
+are copied where the kind has a value of the same key and type; a body the kind cannot hold goes to Content's plain body
+text, without its HTML. NewsRoom **never sets the post's unit**: the workflow service does.
+
+A draft that cannot be made does not undo the approval. The project stays `Approved` without a post, `draftError` says
+why, and a moderator repeats it with `POST /projects/{id}/draft`. Repeating is safe:
+
+- the request is saved on the project before Content is called, so two requests do not run together
+  (`NewsRoom:DraftLeaseSeconds`);
+- Content's create call takes no idempotency key, so when an answer was lost (`draftPending`), the same moderator's
+  retry first looks among their drafts for a post of the same kind, title and categories made since then that no
+  project has, and takes it over;
+- another moderator cannot see those drafts. They can go ahead only with `abandonEarlier: true`, after checking in
+  Content that no post was made.
+
+Two limits: a draft the same moderator made by hand in that time, identical in all of these, would be taken over; and a
+Content call still running after the lease could make a second post.
+
+### States
+
+```
+Approved        -> InProduction (needs the draft post) | NeedsModeration | Killed
+InProduction    -> ReadyForDesk | NeedsModeration | Killed
+ReadyForDesk    -> InProduction | Scheduled | Published | NeedsModeration | Killed
+Scheduled       -> Published | NeedsModeration | Killed
+NeedsModeration -> Approved (the moderator's fix) | Killed
+Published, Killed: final
+```
+
+- The **workflow service** reports `InProduction`, `NeedsModeration` (with a reason), `ReadyForDesk`, `Scheduled` and
+  `Published`. Each report names the `approvalNumber` it is about, so a late one about an earlier approval answers 409.
+  Reporting the current state again answers 200 and changes nothing.
+- A **moderator** (`newsroom.moderate` on the proposal's unit) fixes the categories, Section or kind in
+  `NeedsModeration`, which approves the project again with the next `approvalNumber`. A project without its draft post
+  can be corrected too. The kind cannot change once the post exists. New categories are first set on the post in
+  Content; Content refuses them while the post's unit does not serve them, so the workflow clears the unit when it asks
+  for moderation.
+- A moderator **kills** a project, with a reason, any time before it is published. The post stays in Content. Killing a
+  `Scheduled` project does **not** cancel Content's schedule (Content has no call for that): unschedule or unpublish it
+  there.
+- NewsRoom follows Content: a published post makes its project `Published`, a scheduled one `Scheduled` (from
+  `InProduction` or `ReadyForDesk`), and changed categories are copied to the project without changing its state.
+
+A project is read by the moderators of its proposal's unit, the workflow, holders of `newsroom.projects` on its Section
+or proposal unit, and the proposal's author. For anyone else it answers **404**.
+
+| Method and route (under `/api/newsroom`) | Permission | What it does |
+| --- | --- | --- |
+| `GET /projects?state=&proposalId=&postId=&unitId=&page=&pageSize=` | any signed-in user | The projects the caller may see, newest first |
+| `GET /projects/{id}` | any signed-in user who may see it | One project |
+| `GET /projects/{id}/proposal` | any signed-in user who may see it | The proposal it came from, with its values |
+| `POST /projects/{id}/state` `{ state, approvalNumber, reason }` | `newsroom.workflow` | The workflow's report |
+| `POST /projects/{id}/fix` `{ version, postKind, sectionId, categories, note }` | `newsroom.moderate` | Correct it; what is left out stays |
+| `POST /projects/{id}/kill` `{ version, reason }` | `newsroom.moderate` | Stop it for good |
+| `POST /projects/{id}/draft` `{ version, abandonEarlier }` | `newsroom.moderate` | Make the missing draft post (200 if it exists) |
+
 ## Permissions
 
 | Permission | For |
 | --- | --- |
 | `newsroom.propose` | Writing and submitting proposals |
-| `newsroom.moderate` | Returning and cancelling submitted proposals |
-| `newsroom.projects` | Following post projects (not used yet) |
+| `newsroom.moderate` | Approving, returning and cancelling proposals; fixing and killing projects |
+| `newsroom.projects` | Following post projects |
+| `newsroom.workflow` | The workflow service: reading projects and their proposals (never drafts), reporting project states |
 | `newsroom.manage` | Workflow bindings and routing rules (not used yet) |
 
 A grant is tenant-wide or on a unit scope (`unit:{id}`), which covers the unit and every unit below it. The endpoints
-require the permission in some scope; the use cases check it on the proposal's unit. When Organization moves a unit
-(`org.unit-moved.v1`), the stored unit paths follow.
+require the permission in some scope (the project reads need only a signed-in user); the use cases check it on the
+proposal's or the project's unit. Grant the workflow's service account `newsroom.workflow` tenant-wide. When
+Organization moves a unit (`org.unit-moved.v1`), the stored unit paths follow.
 
 ## The proposal form
 
@@ -83,38 +157,50 @@ body of `POST /api/dynamicfields/fields`, then publish version 1
 
 | Setting | Meaning |
 | --- | --- |
-| `NewsRoom:ApiBaseUrl` | The gateway's address, for DynamicFields (`/api/dynamicfields`) and Organization (`/api/organization/local/units`). Empty by default: creating and submitting answer 503 |
+| `NewsRoom:ApiBaseUrl` | The gateway's address, for DynamicFields (`/api/dynamicfields`), Organization (`/api/organization/local/units`) and Content (`/api/content`). Empty by default: creating, submitting and approving answer 503 |
 | `NewsRoom:MaxPageSize` | The largest page a list returns (default 100) |
+| `NewsRoom:MaxProjectsPerApproval` | The most posts one approval makes (default 10) |
+| `NewsRoom:SectionTypeKey` | The Organization unit type a project's unit must have (default `section`; empty: any unit) |
+| `NewsRoom:DraftLeaseSeconds` | How long a request for a draft post counts as under way (default 90; keep it above the 30 seconds a call to Content may take) |
 
-Both calls carry the caller's access token and tenant, so **authors also need `dynamicfields.read`**. Organization's
-local unit API needs only a signed-in user of the tenant. Change settings on the Host Modules page.
+The calls carry the caller's access token and tenant, so **authors also need `dynamicfields.read`**, and **moderators
+need `dynamicfields.read` and Content's author permission** in the categories they approve. Organization's local unit API
+needs only a signed-in user of the tenant. Change settings on the Host Modules page.
 
 ## Events
 
 Written to the module's outbox **in the same save** as the change, so a change that is rolled back publishes nothing.
-The subject is `proposal:{id}` and the envelope's unit path is the proposal's unit. The records are in the package
+A proposal's events have the subject `proposal:{id}` and the proposal's unit path; a project's have `project:{id}`
+(work items: `newsroom:project:{id}`) and its Section's path. The records are in the package
 `soft.square.net.NewsRoom.Contracts` ([src/NewsRoom.Contracts](src/NewsRoom.Contracts/ProposalEvents.cs)). The form
-values are not in the events.
+values are not in the events. Delivery is at least once, in no promised order.
 
 | Type | When | Data |
 | --- | --- | --- |
-| `newsroom.proposal-submitted.v1` | Submitted, the first time or again | `proposalId`, `version`, `title`, `authorId`, `unitId`, `unitPath`, `suggestedCategories`, `formVersion`, `resubmitted`, `submittedAt` |
-| `newsroom.proposal-decided.v1` | Approved, cancelled or returned | `proposalId`, `version`, `decision` (`approved`, `cancelled`, `returned`), `title`, `authorId`, `unitId`, `unitPath`, `suggestedCategories`, `decidedBy`, `note`, `decidedAt` |
+| `newsroom.proposal-submitted.v1` | Submitted, the first time or again | `ProposalSubmitted` |
+| `newsroom.proposal-decided.v1` | Approved, cancelled or returned | `ProposalDecided` |
+| `newsroom.project-approved.v1` | Once per project, when it is approved **and has its draft post**: a workflow starts from it | `ProjectApproved` |
+| `newsroom.project-reapproved.v1` | A moderator approved it again after `NeedsModeration` | `ProjectApproved` |
+| `newsroom.project-state-changed.v1` | Every change of state, the creation included | `ProjectStateChanged` |
+| `newsroom.work-item-assigned.v1` | A project got its Section, or another one | the platform's `WorkItemAssigned` |
+| `newsroom.work-item-state-changed.v1` | A project's state changed (not at creation) | the platform's `WorkItemStateChanged` |
 
-NewsRoom subscribes to `org.unit-moved.v1`.
+A project's work item is `WorkItemRef("newsroom", "project", id)`, assigned to its Section.
+
+NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1` and `content.post-categories-changed.v1`.
 
 ## Client
 
 The **NewsRoom** menu opens **My proposals** (`/newsroom`): the caller's proposals with their state, in English or
-Arabic. Writing, submitting and the moderation queue have no pages yet; use the API.
+Arabic. Writing, submitting, the moderation queue and the projects have no pages yet; use the API.
 
 ## Layout
 
 ```
 src/NewsRoom.Contracts/                       the public contract: the newsroom.* event records (a NuGet package)
-src/WebApi.Modules.NewsRoom.Core/             the Proposal aggregate, its domain events and specifications
+src/WebApi.Modules.NewsRoom.Core/             the Proposal and PostProject aggregates, their domain events and specifications
 src/WebApi.Modules.NewsRoom.UseCases/         commands, queries and handlers; permissions, settings, the outbox and inbox handlers
-src/WebApi.Modules.NewsRoom.Infrastructure/   NewsRoomDbContext, migrations per engine, the DynamicFields and Organization clients
+src/WebApi.Modules.NewsRoom.Infrastructure/   NewsRoomDbContext, migrations per engine, the DynamicFields, Organization and Content clients
 src/WebApi.Modules.NewsRoom.Web/              entry assembly: manifest, route table, one endpoint class per route
 src/openapi/newsroom.json                     the OpenAPI document, exported from Web
 src/WebApi.Modules.NewsRoom.Client/           typed API client generated by NSwag: a hidden client module
@@ -181,7 +267,8 @@ The `dev` profile loads the module from its build output; `install` starts witho
 `acme-admin@modular.local` and `newsroom.propose` to `editor@modular.local` in tenant `acme`, and points
 `NewsRoom:ApiBaseUrl` at its WebApi.
 
-The playground does **not** include DynamicFields or Organization. Install both on it to create and submit proposals.
+The playground does **not** include DynamicFields, Organization or Content. Install the first two to create and submit
+proposals, and Content as well to approve them.
 
 ## Branches
 

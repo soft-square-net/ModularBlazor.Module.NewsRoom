@@ -4,6 +4,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.NewsRoom.Infrastructure;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Proposals;
@@ -24,14 +26,22 @@ public static class ServiceConfigs
         services.AddInfrastructureServices();
 
         services.AddScoped<ProposalAccess>();
+        services.AddScoped<ProjectAccess>();
+        services.AddScoped<ProjectChoices>();
+        services.AddScoped<DraftPosts>();
         services.TryAddSingleton(TimeProvider.System);
 
         // The outbox: newsroom.* events are added by the save that makes the change (domain events, not the mediator).
         services.AddScoped<IDomainEventHandler<ProposalWasSubmitted>, SubmittedToOutbox>();
         services.AddScoped<IDomainEventHandler<ProposalWasDecided>, DecidedToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectStateWasChanged>, ProjectStateToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectWasAssigned>, ProjectAssignedToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectWasReady>, ProjectReadyToOutbox>();
 
         // Integration event handlers, by event type pattern; the same patterns are the manifest's Subscriptions.
         services.AddIntegrationHandler<UnitMovedHandler>(UnitMovedHandler.Pattern);
+        services.AddIntegrationHandler<PostStateChangedHandler>(PostStateChangedHandler.Pattern);
+        services.AddIntegrationHandler<PostCategoriesChangedHandler>(PostCategoriesChangedHandler.Pattern);
 
         services.AddMediatorSourceGen();
         return services;

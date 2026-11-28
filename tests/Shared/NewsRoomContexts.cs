@@ -6,6 +6,7 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Contracts.Tenancy;
 using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
@@ -15,7 +16,7 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Testing;
 
 /// <summary>
 /// A <see cref="NewsRoomDbContext"/> as the platform builds it for a request: with the domain event dispatcher, the
-/// module's two outbox handlers and the platform's outbox, so a save writes the <c>newsroom.*</c> events with the change.
+/// module's outbox handlers and the platform's outbox, so a save writes the <c>newsroom.*</c> events with the change.
 /// </summary>
 public static class NewsRoomContexts
 {
@@ -28,6 +29,9 @@ public static class NewsRoomContexts
         services.AddScoped(_ => events!);
         services.AddScoped<IDomainEventHandler<ProposalWasSubmitted>, SubmittedToOutbox>();
         services.AddScoped<IDomainEventHandler<ProposalWasDecided>, DecidedToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectStateWasChanged>, ProjectStateToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectWasAssigned>, ProjectAssignedToOutbox>();
+        services.AddScoped<IDomainEventHandler<ProjectWasReady>, ProjectReadyToOutbox>();
         options.UseApplicationServiceProvider(services.BuildServiceProvider().CreateScope().ServiceProvider);
 
         var context = new NewsRoomDbContext(options.Options, new TestTenant(tenantId));

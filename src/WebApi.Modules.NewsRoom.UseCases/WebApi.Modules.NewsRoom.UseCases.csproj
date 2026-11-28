@@ -19,6 +19,8 @@
     <PackageReference Include="Mediator.Abstractions" Version="$(MediatorVersion)" />
     <!-- Private, like the two above: the org.* event records, UnitScopes and the unit directory over HTTP. -->
     <PackageReference Include="soft.square.net.Organization.Contracts" Version="$(OrganizationPackagesVersion)" />
+    <!-- Private too: the content.* event records NewsRoom follows. -->
+    <PackageReference Include="soft.square.net.Content.Contracts" Version="$(ContentContractsVersion)" />
   </ItemGroup>
 
   <ItemGroup>

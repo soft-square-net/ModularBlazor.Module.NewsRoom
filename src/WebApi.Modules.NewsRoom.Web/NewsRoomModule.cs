@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using soft.square.net.WebApi.Contracts;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
 using soft.square.net.WebApi.Modules.NewsRoom.Web.Configurations;
 
@@ -16,12 +17,19 @@ public sealed class NewsRoomModule : IRuntimeModule
 {
     public ModuleManifest Manifest { get; } = new("newsroom", "NewsRoom", "0.1.0", "newsroom")
     {
-        Description = "NewsRoom: story proposals filed under organization units, and their moderation.",
-        // ApiBaseUrl is the gateway, for DynamicFields (the proposal form) and Organization (the units).
-        DefaultSettings = new Dictionary<string, string?> { ["NewsRoom:MaxPageSize"] = "100", ["NewsRoom:ApiBaseUrl"] = "" },
+        Description = "NewsRoom: story proposals filed under organization units, their moderation, and the post projects they become.",
+        // ApiBaseUrl is the gateway, for DynamicFields (the proposal form, the post kinds), Organization and Content.
+        DefaultSettings = new Dictionary<string, string?>
+        {
+            ["NewsRoom:MaxPageSize"] = "100",
+            ["NewsRoom:ApiBaseUrl"] = "",
+            ["NewsRoom:MaxProjectsPerApproval"] = "10",
+            ["NewsRoom:SectionTypeKey"] = "section",
+            ["NewsRoom:DraftLeaseSeconds"] = "90"
+        },
         Permissions = NewsRoomPermissions.All,
         // Integration event patterns this module handles: the host binds the module's queue to them at install.
-        Subscriptions = [UnitMovedHandler.Pattern]
+        Subscriptions = [UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostCategoriesChangedHandler.Pattern]
     };
 
     public void ConfigureServices(IServiceCollection services, IConfiguration settings) => services.AddServiceConfigs(settings);
