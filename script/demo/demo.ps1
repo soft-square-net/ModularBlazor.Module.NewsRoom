@@ -1,0 +1,190 @@
+# NewsRoom walkthrough demo (DEVELOPMENT ONLY, local machine only).
+#   demo.ps1 start          start the platform; on the first run also build, install the modules and seed the demo data
+#   demo.ps1 shift          run on the day of a demo: puts the team on duty again (a shift lasts at most 24 hours)
+#   demo.ps1 stop           stop the platform and remove its containers (the data stays)
+#   demo.ps1 reset -Force   stop and DELETE the demo data, so that the next start seeds from nothing
+# -ReposRoot: the folder that holds Platform and the Module.* repositories side by side. By default it is the folder
+# that holds this repository; the script remembers the one you pass.
+param(
+    [ValidateSet('start', 'shift', 'stop', 'reset')] [string] $Command = 'start',
+    [string] $ReposRoot,
+    [switch] $Force
+)
+$ErrorActionPreference = 'Stop'
+$demo = $PSScriptRoot
+$data = Join-Path $demo '.data'
+$pidFile = Join-Path $demo 'apphost.pid'
+$statePath = Join-Path $demo 'state.json'
+$linksFile = Join-Path $demo 'demo-links.html'
+$rootFile = Join-Path $data 'repos-root.txt'
+$secretsFile = Join-Path $data 'secrets.json'
+$volume = 'newsroomdemo-data'
+$modules = 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner'
+
+function Step([string] $text) { Write-Host "`n== $text" -ForegroundColor Cyan }
+function Get-AppHost {
+    if (-not (Test-Path $pidFile)) { return $null }
+    $p = Get-Process -Id ([int](Get-Content $pidFile)) -ErrorAction SilentlyContinue
+    if ($p -and $p.ProcessName -eq 'dotnet') { return $p }
+    return $null
+}
+function Stop-Demo {
+    $p = Get-AppHost
+    if ($p) { & taskkill.exe /PID $p.Id /T /F | Out-Null; Start-Sleep -Seconds 15 }
+    if (Test-Path $pidFile) { Remove-Item $pidFile }
+    # Only this app host's own network (its name ends in the demo project's name) and the containers on it.
+    foreach ($network in @(docker network ls --format '{{.Name}}' | Where-Object { $_ -like 'aspire-session-network-*-newsroomdemo' })) {
+        $containers = @(docker ps -aq --filter "network=$network")
+        if ($containers.Count) { docker rm -f $containers | Out-Null }
+        docker network rm $network | Out-Null
+    }
+}
+# Where the repositories are, and the ports the platform's web client is set up for (so that nothing in Platform has to
+# be edited): the identity and API ports come from its appsettings.json, the client runs ten ports below the API.
+function Set-DemoEnvironment {
+    $root = $ReposRoot
+    if (-not $root -and (Test-Path $rootFile)) { $root = (Get-Content $rootFile -Raw).Trim() }
+    if (-not $root) { $root = Join-Path $demo '..\..\..' }
+    $root = (Resolve-Path $root).Path
+    $needed = @('Platform\src\WebApi\WebApi\WebApi.csproj', 'Module.NewsRoom\docs\proposal.default.json',
+        'Module.Site\src\WebApi.Modules.Site.Web', 'Module.Elsa\src\WebApi.Modules.Elsa.Infrastructure')
+    $needed += $modules | ForEach-Object { "Module.$_\src\WebApi.Modules.$_.Web" }
+    $missing = @($needed | Where-Object { -not (Test-Path (Join-Path $root $_)) })
+    if ($missing.Count) {
+        throw "Not found under $root :`n  $($missing -join "`n  ")`nClone or update (git pull) those repositories, or pass -ReposRoot."
+    }
+    $settings = Get-Content (Join-Path $root 'Platform\src\apps\blazor\ModularBlazor.BlzWebClient\wwwroot\appsettings.json') -Raw | ConvertFrom-Json
+    $env:DEMO_REPOS = $root
+    $env:DEMO_IDENTITY_PORT = ([Uri]$settings.Oidc.Authority).Port
+    $env:DEMO_GATEWAY_PORT = ([Uri]$settings.WebApi.BaseUrl).Port
+    $env:DEMO_CLIENT_PORT = ([int]$env:DEMO_GATEWAY_PORT) - 10
+    New-Item -ItemType Directory -Force $data | Out-Null
+    Set-Content $rootFile $root
+    # Passwords are made on this machine on the first start and are never part of the repository.
+    if (-not (Test-Path $secretsFile)) {
+        $random = { [Guid]::NewGuid().ToString('N').Substring(0, 10) }
+        @{ password = "Demo-$(& $random)-1a"; elsaSecret = "elsa-$(& $random)$(& $random)" } | ConvertTo-Json | Set-Content $secretsFile
+    }
+    $secrets = Get-Content $secretsFile -Raw | ConvertFrom-Json
+    $env:DEMO_PASSWORD = $secrets.password
+    $env:DEMO_ELSA_SECRET = $secrets.elsaSecret
+}
+function Build-Modules {
+    $projects = @()
+    foreach ($m in $modules) {
+        $parts = @("WebApi.Modules.$m.Web", "WebApi.Modules.$m.Client", "Module.$m")
+        if ($m -eq 'Storage') { $parts += 'Module.Storage.Shares' }
+        foreach ($part in $parts) { $projects += "Module.$m\src\$part" }
+    }
+    $projects += 'Module.Site\src\WebApi.Modules.Site.Web', 'Module.Elsa\src\WebApi.Modules.Elsa.Infrastructure'
+    foreach ($project in $projects) {
+        Write-Host "building $(Split-Path $project -Leaf)"
+        dotnet build (Join-Path $env:DEMO_REPOS $project) -c Debug -v q -nologo -clp:ErrorsOnly
+        if ($LASTEXITCODE) { throw "Building $project failed." }
+    }
+}
+function Write-Links {
+    $state = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $app = "http://localhost:$env:DEMO_CLIENT_PORT"
+    $site = "http://acme.localhost:$env:DEMO_GATEWAY_PORT"
+    $encode = { param($v) [System.Net.WebUtility]::HtmlEncode([string]$v) }
+    $rows = foreach ($s in $state.publicStories) {
+        "<li><a href='$site/news/$($s.slug)'>$(& $encode $s.title)</a> &nbsp;|&nbsp; <a href='$site/news/$($s.slug)?lang=ar' dir='rtl'>$(& $encode $s.titleAr)</a></li>"
+    }
+    $work = foreach ($w in $state.projects) {
+        "<li>$(& $encode $w.title) <small>($($w.key))</small>: <a href='$app/newsroom/projects/$($w.projectId)'>project</a>, <a href='$app/contents/posts/$($w.postId)'>post</a>, <a href='$site/story/$($w.publicId)'>public page</a> <small>(works once published)</small></li>"
+    }
+    $html = @"
+<!doctype html><html><head><meta charset="utf-8"><title>Harbor City News demo</title>
+<style>body{font:17px/1.6 system-ui,Segoe UI,sans-serif;max-width:860px;margin:40px auto;padding:0 20px}h2{margin-top:32px}</style></head><body>
+<h1>Harbor City News: demo links</h1>
+<h2>Newsroom application</h2><p><a href="$app/login">$app/login</a> (organisation: <b>acme</b>)</p>
+<h2>Public website (no sign-in)</h2><ul>$($rows -join "`n")</ul>
+<h2>Newsroom work in progress (sign in first)</h2><ul>$($work -join "`n")</ul>
+</body></html>
+"@
+    Set-Content -Path $linksFile -Value $html -Encoding UTF8
+}
+function Show-Accounts {
+    $dev = Get-Content (Join-Path $env:DEMO_REPOS 'Platform\src\WebApi\Identity\WebApi.Identity.Server\appsettings.Development.json') -Raw | ConvertFrom-Json
+    $list = foreach ($role in 'reporter', 'moderator', 'writer', 'desk', 'editor', 'manager', 'acme-admin') {
+        $email = "$role@modular.local"
+        $user = $dev.Identity.Seed.Users | Where-Object Email -eq $email
+        [pscustomobject]@{ Role = $role; Email = $email; Password = $(if ($user) { $user.Password } else { $env:DEMO_PASSWORD }) }
+    }
+    $list | Format-Table -AutoSize | Out-Host
+}
+
+if ($Command -eq 'stop') { Stop-Demo; Write-Host 'The demo is stopped. Its data is kept.'; return }
+if ($Command -eq 'reset') {
+    if (-not $Force) { throw "reset deletes the demo data (Docker volume $volume). Run: demo.ps1 reset -Force" }
+    Stop-Demo
+    if (@(docker volume ls --format '{{.Name}}') -contains $volume) { docker volume rm $volume | Out-Null }
+    $keepRoot = if (Test-Path $rootFile) { (Get-Content $rootFile -Raw).Trim() }
+    foreach ($path in $data, $statePath, $linksFile) { if (Test-Path $path) { Remove-Item $path -Recurse -Force } }
+    if ($keepRoot) { New-Item -ItemType Directory -Force $data | Out-Null; Set-Content $rootFile $keepRoot }
+    Write-Host 'The demo data is deleted. demo.ps1 start seeds it again.'
+    return
+}
+Set-DemoEnvironment
+if ($Command -eq 'shift') {
+    if (-not (Get-AppHost)) { throw 'The demo is not running: demo.ps1 start' }
+    & (Join-Path $demo 'shift.ps1')
+    return
+}
+
+Step 'Checks'
+Write-Host "Repositories: $env:DEMO_REPOS"
+docker info --format '{{.ServerVersion}}' | Out-Null
+if ($LASTEXITCODE) { throw 'Docker is not running. Start Docker Desktop, then run this again.' }
+$state = if (Test-Path $statePath) { Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+if (-not (Get-AppHost)) {
+    foreach ($port in $env:DEMO_IDENTITY_PORT, $env:DEMO_CLIENT_PORT, $env:DEMO_GATEWAY_PORT, ([int]$env:DEMO_GATEWAY_PORT + 1)) {
+        if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+            throw "Port $port is in use. Stop whatever uses it (another playground?), then run this again."
+        }
+    }
+    Step 'Building (several minutes the first time)'
+    dotnet build (Join-Path $demo 'newsroomdemo.csproj') -c Debug -v q -nologo -clp:ErrorsOnly
+    if ($LASTEXITCODE) { throw 'The build failed.' }
+    if (-not $state) { Build-Modules }
+    Step 'Starting the platform'
+    $p = Start-Process dotnet -ArgumentList 'run', '--project', "`"$(Join-Path $demo 'newsroomdemo.csproj')`"", '--no-build', '--launch-profile', 'dev' `
+        -WorkingDirectory $demo -RedirectStandardOutput (Join-Path $demo 'apphost.log') -RedirectStandardError (Join-Path $demo 'apphost.err.log') -WindowStyle Hidden -PassThru
+    Set-Content $pidFile $p.Id
+}
+Write-Host 'Waiting for the platform to answer...'
+$deadline = (Get-Date).AddMinutes(8)
+$ready = $false
+while (-not $ready -and (Get-Date) -lt $deadline) {
+    if (-not (Get-AppHost)) { throw "The platform stopped. See $demo\apphost.log and apphost.err.log." }
+    try {
+        $ready = $true
+        foreach ($url in "http://localhost:$env:DEMO_IDENTITY_PORT/health", "http://localhost:$env:DEMO_GATEWAY_PORT/health", "http://localhost:$env:DEMO_CLIENT_PORT/") {
+            Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 5 | Out-Null
+        }
+    }
+    catch { $ready = $false; Start-Sleep -Seconds 3 }
+}
+if (-not $ready) { throw "The platform did not answer in 8 minutes. See $demo\apphost.log." }
+
+if (-not $state) {
+    $marker = Join-Path $data 'setup-started'
+    if (Test-Path $marker) { throw 'An earlier setup stopped half way. Run: demo.ps1 reset -Force, then demo.ps1 start' }
+    Set-Content $marker (Get-Date -Format o)
+    Step 'Installing the modules'
+    & (Join-Path $demo 'install.ps1')
+    Step 'Seeding the demo data (about five minutes)'
+    & (Join-Path $demo 'seed.ps1')
+}
+elseif (-not $state.seeded) { throw 'An earlier seed stopped half way. Run: demo.ps1 reset -Force, then demo.ps1 start' }
+else {
+    Step 'The demo data is already there'
+    & (Join-Path $demo 'shift.ps1')
+}
+Write-Links
+Step 'Ready'
+Write-Host "Links page : $linksFile"
+Write-Host "Application: http://localhost:$env:DEMO_CLIENT_PORT/login   (organisation: acme)"
+Write-Host 'Demo accounts (made for this machine; use them nowhere else):'
+Show-Accounts

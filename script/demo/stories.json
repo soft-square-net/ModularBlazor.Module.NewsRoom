@@ -1,0 +1,46 @@
+{
+  "organization": { "key": "harbor", "en": "Harbor City News", "ar": "أخبار مدينة الميناء" },
+  "units": {
+    "sector": { "en": "Editorial", "ar": "قطاع التحرير" },
+    "department": { "en": "Newsdesk", "ar": "ديسك الأخبار" },
+    "local": { "en": "Local News", "ar": "قسم المحليات" },
+    "econ": { "en": "Economy", "ar": "قسم الاقتصاد" }
+  },
+  "planningPosition": { "en": "Planning desk moderator", "ar": "منسق ديسك التخطيط" },
+  "press": "Harbor City News",
+  "categories": { "local": { "en": "Local", "ar": "محليات" }, "econ": { "en": "Economy", "ar": "اقتصاد" }, "sport": { "en": "Sport", "ar": "رياضة" } },
+  "postKindTitle": "Newsroom story",
+  "public": [
+    {
+      "slug": "harbor-festival", "category": "local", "art": "festival", "author": "Rami Saleh", "daysAgo": 1,
+      "en": { "title": "Harbor festival returns this weekend", "summary": "Three days of music, food and boat tours along the old quay.", "text": "The harbor festival opens on Friday evening with a free concert on the main stage. Organisers expect families to fill the quay all weekend, with local food stalls, short boat tours and a lantern parade on Saturday night." },
+      "ar": { "title": "مهرجان الميناء يعود نهاية هذا الأسبوع", "summary": "ثلاثة أيام من الموسيقى والطعام وجولات القوارب على الرصيف القديم.", "text": "يفتتح مهرجان الميناء مساء الجمعة بحفل مجاني على المسرح الرئيسي. ويتوقع المنظمون أن تملأ العائلات الرصيف طوال عطلة نهاية الأسبوع، مع أكشاك للمأكولات المحلية وجولات قصيرة بالقوارب وموكب للفوانيس مساء السبت." }
+    },
+    {
+      "slug": "electric-ferries", "category": "econ", "art": "ferry", "author": "Wafa Karim", "daysAgo": 2,
+      "en": { "title": "Electric ferries join the morning route", "summary": "Two quiet new boats will cut the crossing to twelve minutes.", "text": "The first electric ferry made its test crossing this week. The operator says the two new boats will run every twenty minutes during the morning peak, with space for bicycles and level boarding at both piers." },
+      "ar": { "title": "عبّارات كهربائية تنضم إلى خط الصباح", "summary": "قاربان جديدان هادئان يختصران العبور إلى اثنتي عشرة دقيقة.", "text": "أجرت أول عبّارة كهربائية رحلة تجريبية هذا الأسبوع. وتقول الشركة المشغلة إن القاربين الجديدين سيعملان كل عشرين دقيقة في ذروة الصباح، مع مكان للدراجات وصعود مستوٍ عند الرصيفين." }
+    },
+    {
+      "slug": "library-late-hours", "category": "local", "art": "library", "author": "Rami Saleh", "daysAgo": 3,
+      "en": { "title": "City library stays open late", "summary": "Longer evenings on two days a week, with more study seats.", "text": "From next month the city library will stay open until nine on two evenings a week. Staff are adding study seats on the second floor and a quiet room that students can book online." },
+      "ar": { "title": "مكتبة المدينة تمدد ساعات عملها", "summary": "أمسيات أطول يومين في الأسبوع مع مقاعد دراسة إضافية.", "text": "اعتبارا من الشهر المقبل تبقى مكتبة المدينة مفتوحة حتى التاسعة مساء يومين في الأسبوع. ويضيف العاملون مقاعد للدراسة في الطابق الثاني وغرفة هادئة يمكن للطلاب حجزها عبر الإنترنت." }
+    },
+    {
+      "slug": "youth-football-final", "category": "sport", "art": "football", "author": "Wafa Karim", "daysAgo": 4,
+      "en": { "title": "Youth final goes to penalties", "summary": "The northside team lifts the cup after a tense evening.", "text": "A packed ground watched the youth cup final finish level after extra time. The northside goalkeeper saved two penalties, and the team captain scored the winner." },
+      "ar": { "title": "نهائي الناشئين يُحسم بركلات الترجيح", "summary": "فريق الحي الشمالي يرفع الكأس بعد أمسية مثيرة.", "text": "تابع جمهور غفير نهائي كأس الناشئين الذي انتهى بالتعادل بعد الوقت الإضافي. وتصدى حارس الحي الشمالي لركلتي ترجيح قبل أن يسجل قائد الفريق ركلة الفوز." }
+    }
+  ],
+  "newsroom": [
+    { "key": "published", "category": "local", "title": "New bike lanes open on the waterfront", "body": "The first protected bike lanes along the waterfront are open to riders.", "text": "The new lanes run from the old quay to the central station, with separate crossings at four junctions." },
+    { "key": "scheduled", "category": "local", "title": "Marathon route announced for spring", "body": "The spring marathon will pass through the old town for the first time.", "text": "Organisers say road closures will be published two weeks before race day." },
+    { "key": "ready", "category": "local", "title": "School garden feeds the lunch line", "body": "Pupils are growing vegetables that now appear on the school lunch menu.", "text": "The garden began as a science project and now supplies herbs and salad leaves twice a week." },
+    { "key": "review", "category": "local", "title": "Water works to finish ahead of plan", "body": "Crews expect to reopen the main avenue earlier than announced.", "text": "The utility says the last section of pipe will be tested this week before the road is resurfaced." },
+    { "key": "writing", "category": "local", "title": "Night market returns to the old quay", "body": "Traders are preparing for the first night market of the season.", "text": "Notes from the traders' meeting: forty stalls are confirmed, opening hours still to be agreed." }
+  ],
+  "queue": [
+    { "category": "local", "title": "Volunteers restore the lighthouse garden", "body": "A neighbourhood group wants to reopen the garden around the lighthouse before summer." },
+    { "category": "econ", "title": "Fishing co-op opens a direct shop", "body": "Local fishers plan to sell the morning catch directly to residents." }
+  ]
+}

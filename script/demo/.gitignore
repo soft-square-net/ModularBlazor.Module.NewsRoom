@@ -1,0 +1,8 @@
+# Made on each machine by demo.ps1: generated passwords, module catalog, state, logs.
+.data/
+state.json
+demo-links.html
+apphost.pid
+*.log
+bin/
+obj/

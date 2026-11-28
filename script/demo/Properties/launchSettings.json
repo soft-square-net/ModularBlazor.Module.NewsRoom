@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "dev": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:16690",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "ASPIRE_ALLOW_UNSECURED_TRANSPORT": "true",
+        "ASPIRE_DASHBOARD_OTLP_ENDPOINT_URL": "http://localhost:18690",
+        "ASPIRE_RESOURCE_SERVICE_ENDPOINT_URL": "http://localhost:21690"
+      }
+    }
+  }
+}
