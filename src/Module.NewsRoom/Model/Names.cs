@@ -95,6 +95,9 @@ public sealed class Names(string language)
 
     public string Kind(string key) => _kinds.GetValueOrDefault(key) ?? key;
 
+    /// <summary>A name given in English and, maybe, in Arabic, in the UI language.</summary>
+    public string Localized(string english, string? arabic) => Pick(english, arabic) ?? english;
+
     public string Person(string? userId) =>
         string.IsNullOrEmpty(userId) ? "" : _people.GetValueOrDefault(userId) ?? Short(userId);
 

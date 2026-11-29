@@ -1,6 +1,6 @@
 @*
-  One post of an approval or a correction: its kind, categories (the primary first) and Section. The Sections that serve
-  the categories are listed first, and the page warns when no workflow is bound for the kind on the chosen one.
+  One post of an approval or a correction: its kind, categories (the primary first), Section and workflow. The Sections
+  that serve the categories are listed first. The workflows offered are those of the kind and the categories' press.
 *@
 
 <div class="nr-grid">
@@ -55,7 +55,7 @@
             <optgroup label="@L["Suggested for these categories"]">
               @foreach (var unit in suggested)
               {
-                <option value="@unit.Id">@Names.UnitPathName(unit.Id)@(Hint(unit.Id)?.HasBinding == false ? " — " + L["no workflow"] : "")</option>
+                <option value="@unit.Id">@Names.UnitPathName(unit.Id)</option>
               }
             </optgroup>
           }
@@ -68,22 +68,18 @@
         </select>
       </div>
     }
-    @if (Line.SectionId is { } chosen && Hint(chosen) is { } hint)
+    @if (Line.SectionId is { } chosen && Hint(chosen) is { Serves: false })
     {
-      @if (!hint.Serves)
-      {
-        <div class="mud-input-helper-text nr-warning" role="status">@L["This Section does not serve the chosen categories: the workflow may send the project back."]</div>
-      }
-      @if (hint.HasBinding == false)
-      {
-        <div class="mud-input-helper-text nr-warning" role="status">@L["No workflow is bound for this kind on this Section or above it. You can still approve; the project shows a setup error until one is bound."]</div>
-      }
+      <div class="mud-input-helper-text nr-warning" role="status">@L["This Section does not serve the chosen categories: the workflow may send the project back."]</div>
     }
   </div>
 </div>
 
 <CategoryChooser Names="Names" Chosen="Line.Categories" ChosenChanged="ChangeCategoriesAsync" Label="@(L["Categories"].Value + " *")"
                  OnePress="true" L="L" />
+
+<WorkflowSelect Id="@($"nr-workflow-{_uid}")" Options="_options" Value="Line.WorkflowId" ValueChanged="PickWorkflowAsync"
+                Names="Names" L="L" />
 
 @code {
   [Parameter, EditorRequired] public PostLine Line { get; set; } = default!;
@@ -92,12 +88,59 @@
   [Parameter] public bool KindLocked { get; set; }
   [Parameter] public EventCallback Changed { get; set; }
   [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+  /// <summary>Whether a workflow is chosen here at all (not for a project approved before workflows were chosen).</summary>
+  [Parameter] public bool ChoosesWorkflow { get; set; } = true;
+  /// <summary>
+  /// A correction: the project's own kind and press. While the line has them the project keeps what it has, so nothing
+  /// is offered.
+  /// </summary>
+  [Parameter] public (string Kind, string Press)? Keeps { get; set; }
 
   private readonly string _uid = Guid.NewGuid().ToString("n")[..8];
   private IReadOnlyList<SectionHint> _hints = [];
   private string _asked = "";
+  private WorkflowOptionsDto? _options;
+  private string _optionsFor = "";
 
-  protected override Task OnParametersSetAsync() => LoadHintsAsync();
+  protected override Task OnParametersSetAsync() => Task.WhenAll(LoadHintsAsync(), LoadWorkflowsAsync());
+
+  private async Task LoadWorkflowsAsync()
+  {
+    var press = Line.Categories.Count > 0 ? Names.PressOf(Line.Categories[0]) : null;
+    var wanted = ChoosesWorkflow && Line.Kind.Length > 0 && press is not null
+                 && (Keeps is not { } kept || kept.Kind != Line.Kind || kept.Press != press);
+    var key = wanted ? $"{Line.Kind}|{press}" : "";
+    if (key == _optionsFor) return;
+    _optionsFor = key;
+    _options = null;
+    // Until the list is here there is nothing to miss: the server preselects, or says that one has to be chosen.
+    Line.WorkflowMissing = false;
+    if (!wanted)
+    {
+      Line.WorkflowId = null;
+      return;
+    }
+    try
+    {
+      var found = await Api.ListWorkflowChoicesAsync(Line.Kind, press!);
+      if (key != _optionsFor) return;
+      _options = found;
+      Line.Offer([.. found.Items.Select(o => o.Id)], found.DefaultId);
+      await Changed.InvokeAsync();
+    }
+    catch (Exception e) when (e is NewsRoomApiException or HttpRequestException)
+    {
+      // Without the list the server preselects, or says that one has to be chosen; ask again after the next change.
+      if (key == _optionsFor) _optionsFor = "";
+    }
+  }
+
+  private Task PickWorkflowAsync(int? workflow)
+  {
+    Line.Pick(workflow);
+    Line.WorkflowMissing = workflow is null && _options is { DefaultId: null };
+    return Changed.InvokeAsync();
+  }
 
   private SectionHint? Hint(Guid id) => _hints.FirstOrDefault(h => h.UnitId == id);
 
@@ -125,7 +168,7 @@
 
   private async Task AfterChangeAsync()
   {
-    await LoadHintsAsync();
+    await Task.WhenAll(LoadHintsAsync(), LoadWorkflowsAsync());
     await Changed.InvokeAsync();
   }
 

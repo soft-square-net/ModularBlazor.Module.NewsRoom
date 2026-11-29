@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using soft.square.net.WebApi.Contracts.Live;
 using soft.square.net.WebApi.Contracts.Messaging;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workflows;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Bindings;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Live;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workload;
@@ -34,6 +35,8 @@ public static class ServiceConfigs
         services.AddScoped<ProjectChoices>();
         services.AddScoped<DraftPosts>();
         services.AddScoped<ProjectViews>();
+        services.AddScoped<PostWorkflowAccess>();
+        services.AddScoped<PostWorkflowChoices>();
         services.AddScoped<BindingAnnouncer>();
         services.AddScoped<WorkloadProjector>();
         // Who may open a unit's board (the manifest's live topic).

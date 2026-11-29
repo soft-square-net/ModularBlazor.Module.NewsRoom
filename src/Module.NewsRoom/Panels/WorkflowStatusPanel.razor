@@ -3,8 +3,9 @@
 
 @*
   The "Workflow status" pane of the ContentDesigner studio (a dock panel NewsRoom contributes, see ModuleInfo.cs): the
-  project of the open post, why it is in its state, what stands in its way, the workflow bound to it and a link to it.
-  It is the binding that applies, not the progress of a running workflow: NewsRoom does not know that.
+  project of the open post, why it is in its state, what stands in its way, its workflow and a link to it.
+  The workflow is the one chosen at approval, or, for a project from before that, the binding that applies. It is not the
+  progress of a running workflow: NewsRoom does not know that.
   The host mounts it on its own, so it shares nothing with the studio page: it finds the post in its context, reads
   through the API, and reads again when the project's live board says something changed, and every so often besides.
 *@
@@ -43,7 +44,11 @@
     {
       <p class="nr-alert nr-warning">@L["Reason:"] <bdi>@reason</bdi></p>
     }
-    @if (project.SetupError is { } setup)
+    @if (project.NeedsWorkflow == true)
+    {
+      <p class="nr-alert nr-warning" role="status">@L["No workflow was chosen for this post, so none can start."]</p>
+    }
+    else if (project.PressId is null && project.SetupError is { } setup)
     {
       <p class="nr-alert nr-warning" role="status">
         <strong>@L["Setup error: no workflow is bound."]</strong> <bdi dir="ltr">@setup</bdi>
@@ -67,8 +72,32 @@
     }
 
     <section class="nr-pane-section">
-      <h3 class="nr-pane-title">@L["Bound workflow"]</h3>
-      @if (_binding is { } binding)
+      <h3 class="nr-pane-title">@(project.PressId is null ? L["Bound workflow"] : L["Chosen workflow"])</h3>
+      @if (project.PressId is { } pressId)
+      {
+        @if (project.WorkflowDefinitionId is { } definition)
+        {
+          <dl class="nr-pane-list">
+            <dt>@L["Name"]</dt>
+            <dd><bdi>@Names.Localized(project.WorkflowName!, project.WorkflowNameAr)</bdi></dd>
+            <dt>@L["Definition"]</dt>
+            <dd><bdi dir="ltr">@definition</bdi></dd>
+            <dt>@L["Version"]</dt>
+            <dd>@project.WorkflowDefinitionVersion</dd>
+            @if (project.EndsAt is { } ends)
+            {
+              <dt>@L["Due"]</dt>
+              <dd><bdi dir="ltr">@When(ends)</bdi></dd>
+            }
+          </dl>
+        }
+        else
+        {
+          <p class="nr-muted">@L["No workflow is chosen."]</p>
+        }
+        <p class="nr-muted nr-pane-hint">@L["This is what was chosen at approval, not the progress of a running workflow."]</p>
+      }
+      else if (_binding is { } binding)
       {
         <dl class="nr-pane-list">
           <dt>@L["Definition"]</dt>
@@ -87,7 +116,10 @@
       {
         <p class="nr-alert nr-warning" role="status">@L["The bound workflow could not be read."]</p>
       }
-      <p class="nr-muted nr-pane-hint">@L["This is the binding that applies now, not the progress of a running workflow."]</p>
+      @if (project.PressId is null)
+      {
+        <p class="nr-muted nr-pane-hint">@L["This is the binding that applies now, not the progress of a running workflow."]</p>
+      }
     </section>
 
     <div class="nr-actions">
@@ -197,6 +229,10 @@
       if (project is not null)
       {
         await LoadPeopleAsync(UnitsOn(project.ProposalUnitPath).Concat(UnitsOn(project.SectionPath)));
+      }
+      // A project with a chosen workflow carries it; only one from before that has to ask for its binding.
+      if (project is { PressId: null })
+      {
         try
         {
           binding = await Api.GetProjectWorkflowAsync(project.Id);

@@ -120,13 +120,29 @@ public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepositor
         return found.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).FirstOrDefault();
     }
 
-    /// <summary>Not cancelled with the request: the post exists, so the project has to say so.</summary>
+    /// <summary>
+    /// Not cancelled with the request: the post exists, so the project has to say so. A post is the draft of one project
+    /// only, since its workflow run is bound to it once: an answer naming another project's post is not taken.
+    /// </summary>
     private async Task<Result<PostProject>> AttachAsync(Guid projectId, ContentPost post)
     {
-        var project = await ChangeAsync(projectId, p =>
+        string? taken = null;
+        var project = await ChangeAsync(projectId, async p =>
         {
-            if (p.PostId is null) p.AttachDraft(post.Id, post.PublicId, clock.GetUtcNow());
+            taken = null;
+            if (p.PostId is not null) return;
+            var others = await projects.ListAsync(new ProjectsOfPostsSpec([post.Id]), CancellationToken.None);
+            if (others.FirstOrDefault(o => o.Id != p.Id) is { } other)
+            {
+                taken = $"Content answered with post {post.Id}, which already is the draft of project {other.Id}.";
+                p.DraftNotMade(taken, clock.GetUtcNow());
+            }
+            else
+            {
+                p.AttachDraft(post.Id, post.PublicId, clock.GetUtcNow());
+            }
         }, CancellationToken.None);
+        if (taken is not null) return Result<PostProject>.Conflict(taken);
         return project.PostId == post.Id
             ? project
             : Result<PostProject>.Conflict($"The project has post {project.PostId}; post {post.Id} was also made and should be removed in Content.");
@@ -138,14 +154,21 @@ public sealed class DraftPosts(IRepository<PostProject> projects, IReadRepositor
         return unavailable ? Result<PostProject>.Unavailable(message) : Result<PostProject>.Conflict(message);
     }
 
+    private Task<PostProject> ChangeAsync(Guid projectId, Action<PostProject> change, CancellationToken ct) =>
+        ChangeAsync(projectId, p =>
+        {
+            change(p);
+            return Task.CompletedTask;
+        }, ct);
+
     /// <summary>Applies a change to the project as it is now, again when another save got in first.</summary>
-    private async Task<PostProject> ChangeAsync(Guid projectId, Action<PostProject> change, CancellationToken ct)
+    private async Task<PostProject> ChangeAsync(Guid projectId, Func<PostProject, Task> change, CancellationToken ct)
     {
         for (var attempt = 0; attempt < 5; attempt++)
         {
             var project = await projects.FirstOrDefaultAsync(new ProjectByIdSpec(projectId), ct)
                           ?? throw new InvalidOperationException($"Project {projectId} is gone.");
-            change(project);
+            await change(project);
             if (await saves.TrySaveAsync(project, ct)) return project;
         }
         throw new InvalidOperationException($"Project {projectId} kept changing; it was not saved.");

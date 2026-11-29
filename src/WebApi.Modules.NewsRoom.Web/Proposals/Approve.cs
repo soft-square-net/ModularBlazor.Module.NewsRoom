@@ -10,7 +10,8 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Web.Proposals;
 public sealed class Approve : IEndpoint
 {
     /// <summary>One post to make: its kind, the Section that produces it, and its categories (the primary one first).</summary>
-    public sealed record ApprovedPost(string PostKind, Guid SectionId, IReadOnlyList<string>? Categories = null);
+    public sealed record ApprovedPost(string PostKind, Guid SectionId, IReadOnlyList<string>? Categories = null,
+        int? WorkflowId = null);
 
     /// <summary>The request body. Without categories a post gets the proposal's suggestions.</summary>
     public sealed record Approval(int Version, IReadOnlyList<ApprovedPost> Projects, string? Note = null);
@@ -23,6 +24,6 @@ public sealed class Approve : IEndpoint
 
     private static async Task<Results<Ok<ApprovalDto>, ProblemHttpResult>> HandleAsync(int id, Approval body, ISender sender, CancellationToken ct) =>
         (await sender.Send(new ApproveProposalCommand(id, body.Version, body.Note,
-            [.. (body.Projects ?? []).Select(p => p is null ? null! : new ApprovalLine(p.PostKind, p.SectionId, p.Categories))]), ct))
+            [.. (body.Projects ?? []).Select(p => p is null ? null! : new ApprovalLine(p.PostKind, p.SectionId, p.Categories, p.WorkflowId))]), ct))
         .ToOkResult();
 }

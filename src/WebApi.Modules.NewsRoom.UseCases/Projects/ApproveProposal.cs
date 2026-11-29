@@ -3,12 +3,14 @@ using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.Specifications;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Proposals;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workflows;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 
 /// <summary>One post the proposal becomes.</summary>
 /// <param name="Categories">The primary one first; none: the proposal's suggested categories.</param>
-public sealed record ApprovalLine(string? PostKind, Guid SectionId, IReadOnlyList<string>? Categories);
+/// <param name="WorkflowId">A workflow listed for the post's kind and press; none: the default.</param>
+public sealed record ApprovalLine(string? PostKind, Guid SectionId, IReadOnlyList<string>? Categories, int? WorkflowId = null);
 
 /// <summary>
 /// A moderator approves a submitted proposal into one or more posts. The approval, its projects and their events are one
@@ -19,7 +21,8 @@ public sealed record ApproveProposalCommand(int Id, int Version, string? Note, I
     : ICommand<Result<ApprovalDto>>;
 
 public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRepository<PostProject> projects, ProposalAccess access,
-    ProjectChoices choices, DraftPosts drafts, ProjectViews views, IOptions<NewsRoomOptions> options, TimeProvider clock)
+    ProjectChoices choices, PostWorkflowChoices workflows, DraftPosts drafts, ProjectViews views, IOptions<NewsRoomOptions> options,
+    TimeProvider clock)
     : ICommandHandler<ApproveProposalCommand, Result<ApprovalDto>>
 {
     public async ValueTask<Result<ApprovalDto>> Handle(ApproveProposalCommand command, CancellationToken ct)
@@ -35,7 +38,7 @@ public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRep
         if (lines.Count == 0 || lines.Count > most)
             return Result<ApprovalDto>.Invalid(new ValidationError("projects", $"An approval makes 1 to {most} posts."));
 
-        var chosen = new List<ProjectChoice>();
+        var chosen = new List<(ProjectChoice Choice, Selection Workflow, TimeSpan Time)>();
         for (var i = 0; i < lines.Count; i++)
         {
             if (lines[i] is not { } line)
@@ -43,14 +46,21 @@ public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRep
             var categories = line.Categories is { Count: > 0 } own ? own : proposal.SuggestedCategories;
             var checkedLine = await choices.CheckAsync(line.PostKind, line.SectionId, categories, $"projects[{i}]", ct);
             if (!checkedLine.IsSuccess) return checkedLine.Map(_ => default(ApprovalDto)!);
-            chosen.Add(checkedLine.Value);
+            var workflow = await workflows.SelectAsync(checkedLine.Value.PostKind, checkedLine.Value.PressId, line.WorkflowId,
+                $"projects[{i}]", ct);
+            if (!workflow.IsSuccess) return workflow.Map(_ => default(ApprovalDto)!);
+            var time = await choices.ProcessingTimeAsync(checkedLine.Value, ct);
+            if (!time.IsSuccess) return time.As<ApprovalDto>();
+            chosen.Add((checkedLine.Value, workflow.Value, time.Value));
         }
 
         var me = access.UserId!;
         var now = clock.GetUtcNow();
         proposal.Approve(me, command.Note, now);
         var made = chosen
-            .Select(c => PostProject.Approve(proposal, c.PostKind, c.SectionId, c.SectionPath, c.Categories, me, command.Note, now))
+            .Select(c => PostProject.Approve(proposal, c.Choice.PostKind, c.Choice.SectionId, c.Choice.SectionPath,
+                c.Choice.Categories, me, command.Note, now,
+                new ProjectPlan(c.Choice.PressId, c.Workflow.Workflow, now + c.Time)))
             .ToList();
         // One save: the repositories share the request's DbContext, so this writes the approved proposal (already tracked),
         // the projects and every event's outbox row together, or none of them.

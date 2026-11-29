@@ -6,6 +6,18 @@ public sealed record ProjectSnapshot(Guid ProjectId, int ProposalId, int Version
     string ProposalAuthorId, Guid ProposalUnitId, string ProposalUnitPath, string ApprovedBy, DateTimeOffset ApprovedAt,
     string? ApprovalNote);
 
+/// <summary>The copy a project keeps of the listed workflow that was chosen for it.</summary>
+public sealed record ChosenWorkflow(int OptionId, string DefinitionId, int DefinitionVersion, string Name, string? NameAr,
+    bool IsSystem);
+
+/// <summary>What an approval fixes besides the moderator's own choices of kind, Section and categories.</summary>
+/// <param name="Workflow">Null when no workflow was listed for the post's kind and press.</param>
+/// <param name="EndsAt">When the whole post is due.</param>
+public sealed record ProjectPlan(string PressId, ChosenWorkflow? Workflow, DateTimeOffset EndsAt);
+
+/// <summary>A corrected project's press and workflow.</summary>
+public sealed record ProjectRoute(string PressId, ChosenWorkflow? Workflow);
+
 /// <summary>The state changed, or the project was created (<see cref="Previous"/> null). Handled in the same save (the outbox).</summary>
 public sealed record ProjectStateWasChanged(ProjectSnapshot Project, ProjectState? Previous, string By, string? Reason, DateTimeOffset At)
     : IDomainEvent;

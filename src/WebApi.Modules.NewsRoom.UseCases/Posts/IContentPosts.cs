@@ -27,6 +27,12 @@ public interface IContentPosts
     Task<IReadOnlyList<ContentCategory>> CategoriesAsync(CancellationToken ct);
 
     /// <summary>
+    /// How many minutes a task of this press and Section gets, as Content resolves it: the Section's time on the press,
+    /// else the press's, else the system default. The caller needs a post or review permission of Content.
+    /// </summary>
+    Task<int> ProcessingMinutesAsync(string pressId, Guid sectionId, CancellationToken ct);
+
+    /// <summary>
     /// Makes a draft owned by the caller. A repeat with the same <paramref name="idempotencyKey"/> (at most 200 characters,
     /// unique in the tenant) by the same caller answers with the post made first, whatever else the request says; another
     /// caller's repeat is refused (409).

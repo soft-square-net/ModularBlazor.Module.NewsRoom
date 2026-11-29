@@ -30,6 +30,14 @@ public sealed class WorkflowTests : IDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>These tests are of the bindings, which only projects from before the workflow list still use.</summary>
+    private async Task<ProjectDto> LegacyProjectAsync()
+    {
+        var project = await _world.ProjectAsync();
+        await _world.MadeBeforeChoiceAsync(project.Id);
+        return (await ViewAsync(project.Id)).Value;
+    }
+
     private async Task<T> AsAsync<T>(string user, Func<Request, ValueTask<T>> run)
     {
         var before = _world.User;
@@ -116,7 +124,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task AProjectWithoutABindingSaysSoAndIsAnnouncedOnceItHasOne()
     {
-        var project = await _world.ProjectAsync();
+        var project = await LegacyProjectAsync();
         project.SetupError.ShouldNotBeNull().ShouldContain("post.news");
         (await WorkflowOfAsync(project.Id)).Status.ShouldBe(ResultStatus.Conflict);
         (await WorkflowOfAsync(project.Id, "stranger")).Status.ShouldBe(ResultStatus.NotFound);
@@ -146,7 +154,7 @@ public sealed class WorkflowTests : IDisposable
     }
 
     private Task<Result<ProjectDto>> AskAsync(Guid project, string user) =>
-        AsAsync(user, r => new AskForWorkflowHandler(r.Projects, r.Bindings, r.Access, r.ProposalAccess,
+        AsAsync(user, r => new AskForWorkflowHandler(r.Projects, r.Bindings, r.Access, r.ProposalAccess, r.WorkflowAccess,
             NewsRoomContexts.EventsFor(r.Db), r.Saves, r.Views, NullLogger<AskForWorkflowHandler>.Instance)
             .Handle(new AskForWorkflowCommand(project), Ct));
 
@@ -156,7 +164,7 @@ public sealed class WorkflowTests : IDisposable
     public async Task TheWorkflowOfAnApprovedProjectCanBeAskedForAgain()
     {
         _world.Grant("chief", NewsRoomPermissions.Moderate);
-        var project = await _world.ProjectAsync();
+        var project = await LegacyProjectAsync();
         (await AskAsync(project.Id, "chief")).Status.ShouldBe(ResultStatus.Conflict); // nothing is bound
         (await AnnouncedAsync()).ShouldBe(0);
         await BindAsync(Department, "news"); // announces it once; say the workflow service gave up on that
@@ -179,7 +187,7 @@ public sealed class WorkflowTests : IDisposable
     [Fact]
     public async Task OnlyWhoManagesTheBindingThatAppliesAsksForTheWorkflow()
     {
-        var project = await _world.ProjectAsync();
+        var project = await LegacyProjectAsync();
         await BindAsync(Department, "news");
         // Manages only the Section, below the binding that applies; reads the project as a moderator.
         _world.Grant("section", NewsRoomPermissions.Manage, $"unit:{Politics:N}");
@@ -200,7 +208,7 @@ public sealed class WorkflowTests : IDisposable
     public async Task AProjectAWorkflowReportedOnIsNotAskedFor()
     {
         _world.Grant("chief", NewsRoomPermissions.Moderate);
-        var project = await _world.ProjectAsync();
+        var project = await LegacyProjectAsync();
         await BindAsync(Department, "news");
         (await AsAsync("elsa", r => new ReportProjectStateHandler(r.Projects, r.Access, r.Saves, r.Views, _world.Clock)
             .Handle(new ReportProjectStateCommand(project.Id, "InProduction", 1, null), Ct))).IsSuccess.ShouldBeTrue();
@@ -216,7 +224,7 @@ public sealed class WorkflowTests : IDisposable
         var other = Guid.Parse("55555555-5555-5555-5555-555555555555");
         var root = "/11111111111111111111111111111111";
         _world.Units.FindAsync(other, Arg.Any<CancellationToken>()).Returns(new UnitInfo(other, $"{root}/{other:N}", "department"));
-        var project = await _world.ProjectAsync();
+        var project = await LegacyProjectAsync();
         await BindAsync(other, "other-news");
         await BindAsync(Politics, "own-video", "post.video");
         var moved = $"{root}/{other:N}/{Politics:N}";

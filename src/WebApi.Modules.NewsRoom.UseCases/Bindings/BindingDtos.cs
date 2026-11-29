@@ -12,11 +12,14 @@ public sealed record BindingDto(int Id, string KindType, string Kind, Guid UnitI
 }
 
 /// <summary>
-/// The workflow that applies to a kind in a unit: the binding of the unit or of its nearest ancestor that has one.
-/// <see cref="DefinitionVersion"/> null means the latest published version.
+/// The workflow that applies: for a kind in a unit, the binding of the unit or of its nearest ancestor that has one;
+/// <see cref="DefinitionVersion"/> null then means the latest published version.
+/// <para>For a project whose workflow was chosen from the list, it is that choice, with the exact version, the post's
+/// press (<see cref="PressId"/>) and when the post is due (<see cref="EndsAt"/>): <see cref="BindingId"/> is 0 and
+/// <see cref="BoundUnitId"/> empty, as no binding is involved.</para>
 /// </summary>
 public sealed record BindingResolution(int BindingId, string KindType, string Kind, Guid UnitId, Guid BoundUnitId, string DefinitionId,
-    int? DefinitionVersion)
+    int? DefinitionVersion, DateTimeOffset? EndsAt = null, string? PressId = null)
 {
     public static BindingResolution Of(WorkflowBinding b, Guid unitId) =>
         new(b.Id, BindingKinds.Name(b.KindType), b.Kind, unitId, b.UnitId, b.DefinitionId, b.DefinitionVersion);

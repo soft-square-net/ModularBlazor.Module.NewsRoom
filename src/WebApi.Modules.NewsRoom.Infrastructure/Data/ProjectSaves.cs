@@ -20,5 +20,14 @@ public sealed class ProjectSaves(NewsRoomDbContext db) : IProjectSaves
             db.ChangeTracker.Clear();
             return false;
         }
+        catch (DbUpdateException)
+        {
+            var (id, key) = (project.Id, project.PostKey);
+            db.ChangeTracker.Clear();
+            // Another project took the post between the check and the save: the unique key refused this one.
+            if (key is not null && await db.Projects.AsNoTracking().AnyAsync(p => p.PostKey == key && p.Id != id, ct))
+                return false;
+            throw;
+        }
     }
 }

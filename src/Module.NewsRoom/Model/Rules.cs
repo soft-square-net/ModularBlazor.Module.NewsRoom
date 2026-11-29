@@ -14,7 +14,7 @@ public static class Perms
 }
 
 /// <summary>Where one permission is held.</summary>
-public sealed record Reach(string Permission, bool TenantWide, IReadOnlyList<Guid> UnitIds);
+public sealed record Reach(string Permission, bool TenantWide, IReadOnlyList<Guid> UnitIds, IReadOnlyList<string>? PressIds = null);
 
 /// <summary>
 /// The caller and where they hold each permission (GET /api/newsroom/access/mine). It only decides what the pages show:
@@ -28,7 +28,15 @@ public sealed class Access(string userId, IEnumerable<Reach> reaches)
 
     public string UserId { get; } = userId;
 
-    public bool Anywhere(string permission) => _reaches.ContainsKey(permission);
+    /// <summary>Whether the permission is held tenant-wide or on some unit; a grant on a press alone does not count.</summary>
+    public bool Anywhere(string permission) =>
+        _reaches.GetValueOrDefault(permission) is { } reach && (reach.TenantWide || reach.UnitIds.Count > 0);
+
+    /// <summary>The presses it is held on (given for newsroom.manage only).</summary>
+    public IReadOnlyList<string> Presses(string permission) => _reaches.GetValueOrDefault(permission)?.PressIds ?? [];
+
+    /// <summary>Whether the post workflows page has anything for this reader.</summary>
+    public bool ManagesWorkflows => TenantWide(Perms.Manage) || Presses(Perms.Manage).Count > 0;
 
     public bool TenantWide(string permission) => _reaches.GetValueOrDefault(permission)?.TenantWide == true;
 
@@ -41,6 +49,16 @@ public sealed class Access(string userId, IEnumerable<Reach> reaches)
         var path = unitPath.Split('/', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         return reach.UnitIds.Any(id => path.Contains(id.ToString("N")));
     }
+
+    /// <summary>
+    /// Whether asking the workflow service again is offered. For a project from before the workflow list
+    /// (<paramref name="pressId"/> null): whoever manages some unit's bindings. Else whoever manages the list its
+    /// workflow came from.
+    /// </summary>
+    public bool MayAskForWorkflow(string? pressId, bool forEveryPress) =>
+        pressId is null
+            ? Anywhere(Perms.Manage)
+            : TenantWide(Perms.Manage) || (!forEveryPress && Presses(Perms.Manage).Contains(pressId, StringComparer.Ordinal));
 
     /// <summary>The units a picker offers for a permission.</summary>
     public IEnumerable<UnitEntry> Units(string permission, IEnumerable<UnitEntry> units) =>

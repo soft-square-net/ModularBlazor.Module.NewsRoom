@@ -3,6 +3,7 @@ using Access = soft.square.net.WebApi.Modules.NewsRoom.Web.Access;
 using Projects = soft.square.net.WebApi.Modules.NewsRoom.Web.Projects;
 using Proposals = soft.square.net.WebApi.Modules.NewsRoom.Web.Proposals;
 using Bindings = soft.square.net.WebApi.Modules.NewsRoom.Web.Bindings;
+using PostWorkflows = soft.square.net.WebApi.Modules.NewsRoom.Web.PostWorkflows;
 using Routing = soft.square.net.WebApi.Modules.NewsRoom.Web.Routing;
 using RoutingRules = soft.square.net.WebApi.Modules.NewsRoom.Web.RoutingRules;
 using Sections = soft.square.net.WebApi.Modules.NewsRoom.Web.Sections;
@@ -44,6 +45,15 @@ public sealed class NewsRoomRoutes : ICarterModule
         Projects.Draft.Map(projects);
         Projects.Workflow.Map(projects);
         Projects.AskForWorkflow.Map(projects);
+        Projects.ChooseWorkflow.Map(projects);
+
+        var postWorkflows = app.MapGroup("/post-workflows").WithTags("Post workflows").AddEndpointFilter<NewsRoomProblemsFilter>();
+
+        PostWorkflows.List.Map(postWorkflows);
+        PostWorkflows.Choices.Map(postWorkflows);
+        PostWorkflows.Create.Map(postWorkflows);
+        PostWorkflows.Update.Map(postWorkflows);
+        PostWorkflows.Delete.Map(postWorkflows);
 
         var bindings = app.MapGroup("/bindings").WithTags("Bindings").AddEndpointFilter<NewsRoomProblemsFilter>();
 

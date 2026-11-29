@@ -342,6 +342,8 @@ public sealed class ApprovalTests : IDisposable
             throw new ContentRefusedException(403, "refused for now");
 
         public Task<IReadOnlyList<ContentCategory>> CategoriesAsync(CancellationToken ct) => throw new NotSupportedException();
+        public Task<int> ProcessingMinutesAsync(string pressId, Guid sectionId, CancellationToken ct) =>
+            throw new NotSupportedException();
         public Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct) =>
             throw new NotSupportedException();
         public Task<ContentPost?> FindAsync(int postId, CancellationToken ct) => throw new NotSupportedException();

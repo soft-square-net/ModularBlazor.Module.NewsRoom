@@ -5,6 +5,7 @@ using soft.square.net.WebApi.Data;
 using soft.square.net.WebApi.Data.Messaging;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.RoutingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.Workload;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
@@ -31,6 +32,9 @@ public sealed class NewsRoomDbContext(DbContextOptions<NewsRoomDbContext> option
     public DbSet<PostProject> Projects => Set<PostProject>();
 
     public DbSet<WorkflowBinding> Bindings => Set<WorkflowBinding>();
+
+    /// <summary>The workflows a moderator may choose from, per post kind and press.</summary>
+    public DbSet<PostWorkflow> PostWorkflows => Set<PostWorkflow>();
 
     public DbSet<RoutingRule> RoutingRules => Set<RoutingRule>();
 

@@ -8,7 +8,28 @@ public sealed class PostLine
     public Guid? SectionId { get; set; }
     public List<string> Categories { get; set; } = [];
 
-    public bool Complete => Kind.Length > 0 && SectionId is not null && Categories.Count > 0;
+    /// <summary>The listed workflow the moderator picked; null: the preselected one, when there is one.</summary>
+    public int? WorkflowId { get; set; }
+
+    /// <summary>Workflows are listed for the post, none is preselected and none is picked yet.</summary>
+    public bool WorkflowMissing { get; set; }
+
+    public bool Complete => Kind.Length > 0 && SectionId is not null && Categories.Count > 0 && !WorkflowMissing;
+
+    /// <summary>
+    /// Takes up what the post may run now: a picked workflow that is not among <paramref name="offered"/> is dropped.
+    /// </summary>
+    public void Offer(IReadOnlyCollection<int> offered, int? preselected)
+    {
+        if (WorkflowId is { } picked && !offered.Contains(picked)) WorkflowId = null;
+        WorkflowMissing = offered.Count > 0 && preselected is null && WorkflowId is null;
+    }
+
+    public void Pick(int? workflow)
+    {
+        WorkflowId = workflow;
+        if (workflow is not null) WorkflowMissing = false;
+    }
 }
 
 /// <summary>A Section the API suggested (or was asked about) for a post line.</summary>

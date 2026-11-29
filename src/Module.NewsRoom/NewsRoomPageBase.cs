@@ -71,7 +71,8 @@ public abstract class NewsRoomPageBase : ComponentBase, IAsyncDisposable
         try
         {
             var mine = await Api.GetMyAccessAsync();
-            Access = new Access(mine.UserId, mine.Permissions.Select(p => new Reach(p.Permission, p.TenantWide, [.. p.UnitIds])));
+            Access = new Access(mine.UserId,
+                mine.Permissions.Select(p => new Reach(p.Permission, p.TenantWide, [.. p.UnitIds], p.PressIds?.ToList())));
         }
         catch (NewsRoomApiException e) when (e.StatusCode == 403)
         {

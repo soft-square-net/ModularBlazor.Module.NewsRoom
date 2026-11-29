@@ -49,7 +49,8 @@ public sealed class ProjectsAwaitingWorkflowSpec : Specification<PostProject>
 {
     public ProjectsAwaitingWorkflowSpec(string? postKind = null, string? underUnitId = null)
     {
-        Query.Where(p => p.State == ProjectState.Approved && p.PostId != null);
+        // Only those without a press wait for a binding; the others have the workflow chosen for them.
+        Query.Where(p => p.State == ProjectState.Approved && p.PostId != null && p.PressId == null);
         if (postKind is not null) Query.Where(p => p.PostKind == postKind);
         if (underUnitId is not null) Query.Where(p => p.SectionPath.Contains(underUnitId));
         Query.OrderBy(p => p.CreatedAt).AsNoTracking();
