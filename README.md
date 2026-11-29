@@ -162,6 +162,14 @@ a default they have to pick one. NewsRoom does not check that a definition exist
 **the workflow service checks all three when it starts** it, and starts nothing that is unpublished or labelled for
 another press. A refused start leaves the project `Approved`.
 
+> **Warning: run workflows need Content's workflow switch.** A run workflow (one with run activities, such as the
+> default `newsroom-run-post`) waits while Content's per-tenant
+> [workflow switch](https://github.com/soft-square-net/ModularBlazor.Module.Content/blob/main/docs/workflow-runs.md#the-switch)
+> is off. Content refuses its commands, so its first step, **File the post**, keeps retrying: the workflow starts, but
+> the project stays `Approved` and its page says that no workflow has reported. The switch stays off until every part of
+> the content-type workflows plan is installed. **Until then, do not list a run workflow for a real tenant.** Workflows
+> without run activities do not need the switch.
+
 | Who | May |
 | --- | --- |
 | `newsroom.manage` tenant-wide | Everything, including the system's entries and default |
@@ -195,7 +203,8 @@ else on the press or tenant-wide.
 ### Upgrading to post workflows
 
 Upgrade in this order: **Content** (one that serves processing times), then **Module.Elsa** (an older one ignores the
-end time and the press of a chosen workflow), then NewsRoom. Leave Content's per-tenant workflow switch off.
+end time and the press of a chosen workflow), then NewsRoom. Leave Content's per-tenant workflow switch off, and so list
+no run workflow yet (see the warning under [Post workflows](#post-workflows)).
 
 **Drain first.** For each tenant:
 
