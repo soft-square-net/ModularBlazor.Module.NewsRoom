@@ -137,6 +137,14 @@ internal static class Playground
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__DisplayName", people[i].Name)
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__Memberships__0__Tenant", "acme")
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__Memberships__0__Role", "member");
+
+        // The super admin (seed user 0, admin@modular.local, platform-admin) sets up the organizations. Tenant
+        // permissions need a tenant, so it also joins acme as a tenant admin: signed in to acme it gets the admin
+        // grants below (ContentDesigner and the Elsa workflow permissions) to test and design the content workflows.
+        // Its tokens without a tenant stay platform-only.
+        identity.WithEnvironment("Identity__Seed__Users__0__Memberships__0__Tenant", "acme")
+            .WithEnvironment("Identity__Seed__Users__0__Memberships__0__Role", "tenant-admin")
+            .WithEnvironment("Identity__Seed__Users__0__Memberships__0__DisplayName", "Platform Admin (Acme)");
         return identity;
     }
 
@@ -152,6 +160,7 @@ internal static class Playground
         var grants = new (string Tenant, string Email, string[] Permissions)[]
         {
             ("acme", "acme-admin@modular.local", admin),
+            ("acme", "admin@modular.local", admin), // the super admin, in acme: see WithExtraPeople
             ("acme", "reporter@modular.local", ["newsroom.propose", "content.author", "dynamicfields.read", "org.read", "storage.access"]),
             ("acme", "moderator@modular.local", ["content.author", "dynamicfields.read", "org.read"]),
             ("acme", "writer@modular.local", ["content.author", "dynamicfields.read", "org.read", "storage.access"]),
