@@ -9,13 +9,30 @@
 <PageHeader Title="@(_project?.Title ?? L["Post project"].Value)" />
 
 <div class="mud-container nr-page">
-  <nav class="nr-back"><a class="nr-link" href="newsroom/projects">@L["Post projects"]</a></nav>
+  @if (!_closed)
+  {
+    <nav class="nr-back"><a class="nr-link" href="newsroom/projects">@L["Post projects"]</a></nav>
+  }
 
   <PageNotices Error="@Error" Notes="Notes" />
 
   @if (_project is null && Busy)
   {
     <p class="mud-typography mud-typography-body2 nr-muted">@L["Loading…"]</p>
+  }
+
+  @if (_closed)
+  {
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@L["This project is not open to you"]</h2>
+      <p class="mud-typography mud-typography-body1">@L["Your NewsRoom permissions do not include this project, or it does not exist. Work on its post is done in Contents Management."]</p>
+      <ul class="mud-typography mud-typography-body2">
+        <li>@L["Your own content items are listed under \"Content items\"."]</li>
+        <li>@L["Posts that wait for you are in the views \"Shift queue\", \"My reviews\" and \"Desk\". They list only what your rights cover."]</li>
+        <li>@L["A project is \"Ready for desk\" once its contents are accepted. Its post may still have to be submitted and reviewed, so there may be nothing for you yet."]</li>
+      </ul>
+      <p><a class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" href="contents">@L["Open Contents"]</a></p>
+    </section>
   }
 
   @if (_project is { } project)
@@ -47,6 +64,25 @@
           <span>@L["Someone with newsroom.manage has to bind one."]</span>
         }
       </p>
+    }
+
+    @if (ProjectActions.AwaitsWorkflow(project.State, project.PostId is not null, project.SetupError))
+    {
+      <section class="mud-paper mud-elevation-1 nr-card">
+        <h2 class="mud-typography mud-typography-h6">@L["Workflow"]</h2>
+        <p class="mud-typography mud-typography-body2">@L["No workflow has reported on this project yet."]</p>
+        @if (Access.Anywhere(Perms.Manage))
+        {
+          <p class="mud-typography mud-typography-body2 nr-muted">@L["If it stays like this, check the workflow service's settings, then ask it again: once it has given up, it does not try again by itself. A project that already has a workflow does not get a second one."]</p>
+          <div class="nr-actions">
+            <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AskForWorkflowAsync" disabled="@Busy">@L["Ask for the workflow again"]</button>
+          </div>
+        }
+        else
+        {
+          <p class="mud-typography mud-typography-body2 nr-muted">@L["If it stays like this, someone with newsroom.manage can ask the workflow service again."]</p>
+        }
+      </section>
     }
 
     <section class="mud-paper mud-elevation-1 nr-card">
@@ -170,6 +206,7 @@
   private PostLine? _fix;
   private bool _edited;
   private bool _changedElsewhere;
+  private bool _closed;
   private bool _checked;
   private string _confirm = "";
   private string _note = "";
@@ -195,11 +232,22 @@
     _loadedId = Id;
     _project = null;
     _proposal = null;
+    _closed = false;
     _confirm = _note = _killReason = "";
     await RunAsync(async () =>
     {
       await LoadContextAsync(Lists.Units | Lists.Categories | Lists.Kinds);
-      Show(await Api.GetProjectAsync(Id));
+      try
+      {
+        Show(await Api.GetProjectAsync(Id));
+      }
+      catch (NewsRoomApiException e) when (ProjectActions.IsClosedToReader(e.StatusCode))
+      {
+        // Not an error: the page says where the reader's work is, and names nothing of the project.
+        _closed = true;
+        Notes.Clear();
+        return;
+      }
       _proposal = await Api.GetProjectProposalAsync(Id);
       await LoadPeopleAsync(UnitsOn(_project!.ProposalUnitPath).Concat(UnitsOn(_project.SectionPath)));
     });
@@ -268,6 +316,13 @@
     Show(await Api.FixProjectAsync(Id, correction));
     _note = "";
   }, L["Correction saved."]);
+
+  private async Task AskForWorkflowAsync()
+  {
+    if (!await RunAsync(async () => Show(await Api.AskForProjectWorkflowAsync(Id)),
+          L["Asked. The project changes when the workflow reports on it."]))
+      await RefreshAfterFailureAsync();
+  }
 
   private async Task KillAsync()
   {

@@ -43,6 +43,7 @@ public sealed class NewsRoomRoutes : ICarterModule
         Projects.Kill.Map(projects);
         Projects.Draft.Map(projects);
         Projects.Workflow.Map(projects);
+        Projects.AskForWorkflow.Map(projects);
 
         var bindings = app.MapGroup("/bindings").WithTags("Bindings").AddEndpointFilter<NewsRoomProblemsFilter>();
 

@@ -201,5 +201,16 @@
   "Show more": "عرض المزيد",
   "Unknown user": "مستخدم غير معروف",
   "Unknown unit": "وحدة غير معروفة",
-  "Unknown category": "تصنيف غير معروف"
+  "Unknown category": "تصنيف غير معروف",
+  "This project is not open to you": "هذا المشروع غير متاح لك",
+  "Your NewsRoom permissions do not include this project, or it does not exist. Work on its post is done in Contents Management.": "صلاحياتك في غرفة الأخبار لا تشمل هذا المشروع، أو أنه غير موجود. العمل على منشوره يتم في «إدارة المحتوى».",
+  "Your own content items are listed under \"Content items\".": "تجد عناصر المحتوى الخاصة بك ضمن «عناصر المحتوى».",
+  "Posts that wait for you are in the views \"Shift queue\", \"My reviews\" and \"Desk\". They list only what your rights cover.": "المنشورات التي تنتظرك تجدها في العروض «قائمة المناوبة» و«مراجعاتي» و«المكتب». وهي لا تعرض إلا ما تشمله صلاحياتك.",
+  "A project is \"Ready for desk\" once its contents are accepted. Its post may still have to be submitted and reviewed, so there may be nothing for you yet.": "يصبح المشروع «جاهزًا لمكتب التحرير» عند قبول محتوياته. وقد يبقى منشوره بحاجة إلى الإرسال والمراجعة، لذا قد لا يكون لديك ما تفعله بعد.",
+  "Workflow": "سير العمل",
+  "No workflow has reported on this project yet.": "لم يرسل أي سير عمل تقريرًا عن هذا المشروع بعد.",
+  "If it stays like this, check the workflow service's settings, then ask it again: once it has given up, it does not try again by itself. A project that already has a workflow does not get a second one.": "إذا استمر الأمر هكذا، فتحقق من إعدادات خدمة سير العمل ثم اطلب منها من جديد، فهي لا تعيد المحاولة من تلقاء نفسها بعد أن تتوقف. والمشروع الذي له سير عمل لا يحصل على سير عمل ثانٍ.",
+  "Ask for the workflow again": "اطلب سير العمل من جديد",
+  "If it stays like this, someone with newsroom.manage can ask the workflow service again.": "إذا استمر الأمر هكذا، فيمكن لمن لديه الصلاحية newsroom.manage أن يطلب من خدمة سير العمل من جديد.",
+  "Asked. The project changes when the workflow reports on it.": "تم الطلب. يتغير المشروع عندما يرسل سير العمل تقريره عنه."
 }

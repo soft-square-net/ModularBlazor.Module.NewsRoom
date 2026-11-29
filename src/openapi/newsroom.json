@@ -787,6 +787,38 @@
         }
       }
     },
+    "/api/newsroom/projects/{id}/workflow/ask": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Ask the workflow service again to start an approved project's workflow.",
+        "operationId": "NewsRoom_AskForProjectWorkflow",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/newsroom/bindings": {
       "get": {
         "tags": [
