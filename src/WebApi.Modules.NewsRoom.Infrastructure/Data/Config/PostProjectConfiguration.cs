@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Config;
@@ -33,12 +34,20 @@ internal sealed class PostProjectConfiguration : IEntityTypeConfiguration<PostPr
         builder.Property(p => p.PostPublicId).HasMaxLength(PostProject.PostPublicIdMaxLength);
         builder.Property(p => p.DraftBy).HasMaxLength(DataSchemaConstants.UserIdLength);
         builder.Property(p => p.DraftError).HasMaxLength(PostProject.ErrorMaxLength);
+        builder.Property(p => p.PressId).HasMaxLength(PostWorkflow.PressIdMaxLength);
+        builder.Property(p => p.WorkflowDefinitionId).HasMaxLength(PostWorkflow.DefinitionIdMaxLength);
+        builder.Property(p => p.WorkflowName).HasMaxLength(PostWorkflow.NameMaxLength);
+        builder.Property(p => p.WorkflowNameAr).HasMaxLength(PostWorkflow.NameMaxLength);
+        builder.Property(p => p.PostKey).HasMaxLength(PostProject.PostKeyMaxLength);
         builder.Property(p => p.Version).IsConcurrencyToken();
 
         builder.HasOne<Proposal>().WithMany().HasForeignKey(p => p.ProposalId).OnDelete(DeleteBehavior.Restrict);
 
         // Content's events and the workflow find a project by its post; the boards by state and by proposal.
         builder.HasIndex(p => new { p.TenantId, p.PostId });
+        // A post is one project's only. Null until there is a draft; every engine lets several rows have no key
+        // (SQL Server by the index's filter).
+        builder.HasIndex(p => p.PostKey).IsUnique();
         builder.HasIndex(p => new { p.TenantId, p.State });
         builder.HasIndex(p => new { p.TenantId, p.ProposalId });
     }

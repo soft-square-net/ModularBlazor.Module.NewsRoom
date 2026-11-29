@@ -42,6 +42,18 @@
       <span class="nr-chip">@L["Post kind"] <strong><bdi>@Names.Kind(project.PostKind)</bdi></strong></span>
       <span class="nr-chip">@L["Section"] <strong><bdi>@Names.UnitPathName(project.SectionId)</bdi></strong></span>
       <span class="nr-chip">@L["Categories"] <strong><bdi>@Names.CategoryList(project.Categories)</bdi></strong></span>
+      @if (project.PressId is { } pressId)
+      {
+        <span class="nr-chip">@L["Press"] <strong><bdi>@Names.Press(pressId)</bdi></strong></span>
+      }
+      @if (project.WorkflowDefinitionId is { } definition)
+      {
+        <span class="nr-chip">@L["Workflow"] <strong title="@definition"><bdi>@Names.Localized(project.WorkflowName!, project.WorkflowNameAr)</bdi></strong> @L["version {0}", project.WorkflowDefinitionVersion!]</span>
+      }
+      @if (project.EndsAt is { } ends)
+      {
+        <span class="nr-chip">@L["Due"] <strong><bdi dir="ltr">@When(ends)</bdi></strong></span>
+      }
       <span class="nr-chip">@L["Approved by"] <strong title="@project.ApprovedBy"><bdi>@Names.Person(project.ApprovedBy)</bdi></strong></span>
       <span class="nr-chip">@L["Approval"] <strong>@project.ApprovalNumber</strong></span>
       <span class="nr-chip">@L["Updated"] <strong><bdi dir="ltr">@When(project.UpdatedAt)</bdi></strong></span>
@@ -51,7 +63,37 @@
     {
       <p class="nr-alert nr-warning">@L["Reason:"] <bdi>@reason</bdi></p>
     }
-    @if (project.SetupError is { } setup)
+    @if (project.NeedsWorkflow == true)
+    {
+      <section class="mud-paper mud-elevation-1 nr-card">
+        <h2 class="mud-typography mud-typography-h6">@L["Choose the workflow"]</h2>
+        <p class="nr-alert nr-warning" role="status">@L["No workflow was chosen for this post, so none can start."]</p>
+        @if (CanChooseWorkflow)
+        {
+          @if (_options is { Items.Count: 0 })
+          {
+            <p class="mud-typography mud-typography-body2 nr-muted">@L["No workflow is listed for this kind and press yet."]</p>
+          }
+          else
+          {
+            <WorkflowSelect Id="nr-choose-workflow" Options="_options" Value="_workflow" ValueChanged="v => _workflow = v" Names="Names" L="L" Disabled="Busy" />
+            <div class="nr-actions">
+              <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="ChooseWorkflowAsync"
+                      disabled="@(Busy || (_workflow ?? _options?.DefaultId) is null)">@L["Start with this workflow"]</button>
+            </div>
+          }
+        }
+        else
+        {
+          <p class="mud-typography mud-typography-body2 nr-muted">@L["A moderator of the proposal's unit has to choose one."]</p>
+        }
+        @if (Access.ManagesWorkflows)
+        {
+          <p><a class="nr-link" href="newsroom/admin/workflows">@L["Post workflows"]</a></p>
+        }
+      </section>
+    }
+    else if (project.PressId is null && project.SetupError is { } setup)
     {
       <p class="nr-alert nr-warning" role="status">
         <strong>@L["Setup error: no workflow is bound."]</strong> <bdi dir="ltr">@setup</bdi>
@@ -71,7 +113,7 @@
       <section class="mud-paper mud-elevation-1 nr-card">
         <h2 class="mud-typography mud-typography-h6">@L["Workflow"]</h2>
         <p class="mud-typography mud-typography-body2">@L["No workflow has reported on this project yet."]</p>
-        @if (Access.Anywhere(Perms.Manage))
+        @if (CanAsk)
         {
           <p class="mud-typography mud-typography-body2 nr-muted">@L["If it stays like this, check the workflow service's settings, then ask it again: once it has given up, it does not try again by itself. A project that already has a workflow does not get a second one."]</p>
           <div class="nr-actions">
@@ -141,7 +183,8 @@
           <p class="nr-alert nr-warning" role="status">@L["The project changed elsewhere."]
             <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="ReloadAsync">@L["Reload"]</button></p>
         }
-        <PostLineEditor @key="_fix" Line="_fix" Names="Names" Api="Api" L="L" KindLocked="@(project.PostId is not null)" Changed="() => { _edited = true; StateHasChanged(); }" />
+        <PostLineEditor @key="_fix" Line="_fix" Names="Names" Api="Api" L="L" KindLocked="@(project.PostId is not null)" Changed="() => { _edited = true; StateHasChanged(); }"
+                        ChoosesWorkflow="@(project.PressId is not null)" Keeps="@(project.PressId is { } kept ? (project.PostKind, kept) : null)" />
         <div class="mud-input-control nr-field">
           <label class="mud-input-label" for="nr-fix-note">@L["Note (optional)"]</label>
           <div class="mud-input-wrapper"><input id="nr-fix-note" class="mud-input-slot" dir="auto" @bind="_note" /></div>
@@ -218,6 +261,32 @@
     ? new ProjectActions(false, false, false, false)
     : ProjectActions.For(_project.State, _project.PostId is not null, _project.DraftPending, _project.ProposalUnitPath, Access);
 
+  private WorkflowOptionsDto? _options;
+  private int? _workflow;
+
+  private bool CanChooseWorkflow => _project is { NeedsWorkflow: true } && Access.On(Perms.Moderate, _project.ProposalUnitPath);
+
+  /// <summary>Whether to offer asking the workflow service again; the API decides.</summary>
+  private bool CanAsk => _project is { } p && Access.MayAskForWorkflow(p.PressId, p.WorkflowForEveryPress == true);
+
+  /// <summary>What a moderator may choose now, for a project that has no workflow.</summary>
+  private async Task LoadOptionsAsync()
+  {
+    _options = null;
+    if (!CanChooseWorkflow) return;
+    _options = await Api.ListWorkflowChoicesAsync(_project!.PostKind, _project.PressId!);
+    if (_workflow is { } picked && _options.Items.All(o => o.Id != picked)) _workflow = null;
+  }
+
+  private async Task ChooseWorkflowAsync()
+  {
+    if (await RunAsync(async () => Show(await Api.ChooseProjectWorkflowAsync(Id,
+          new WorkflowSelection { Version = _project!.Version, WorkflowId = (_workflow ?? _options!.DefaultId)!.Value })),
+          L["The workflow is chosen."]))
+      _workflow = null;
+    else await RefreshAfterFailureAsync();
+  }
+
   protected override async Task OnAfterRenderAsync(bool firstRender)
   {
     if (!firstRender) return;
@@ -233,6 +302,8 @@
     _project = null;
     _proposal = null;
     _closed = false;
+    _options = null;
+    _workflow = null;
     _confirm = _note = _killReason = "";
     await RunAsync(async () =>
     {
@@ -249,6 +320,7 @@
         return;
       }
       _proposal = await Api.GetProjectProposalAsync(Id);
+      await LoadOptionsAsync();
       await LoadPeopleAsync(UnitsOn(_project!.ProposalUnitPath).Concat(UnitsOn(_project.SectionPath)));
     });
     if (_project is not null) await WatchBoardsAsync([_project.SectionId, _project.ProposalUnitId]);
@@ -262,7 +334,11 @@
     _changedElsewhere = false;
   }
 
-  private Task<bool> ReloadAsync() => RunAsync(async () => Show(await Api.GetProjectAsync(Id)));
+  private Task<bool> ReloadAsync() => RunAsync(async () =>
+  {
+    Show(await Api.GetProjectAsync(Id));
+    await LoadOptionsAsync();
+  });
 
   protected override async Task OnBoardChangedAsync()
   {
@@ -277,6 +353,7 @@
         Show(now);
         _confirm = "";
       }
+      await LoadOptionsAsync(); // the list may have gained the workflow the project waits for
     }
     catch (NewsRoomApiException)
     {

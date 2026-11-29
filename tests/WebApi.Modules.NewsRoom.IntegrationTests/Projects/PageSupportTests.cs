@@ -23,7 +23,7 @@ public sealed class PageSupportTests : IDisposable
     private async Task<MyAccess> MineAsync(string user)
     {
         _world.User = user;
-        return (await _world.RequestAsync(r => new GetMyAccessHandler(r.ProposalAccess).Handle(new GetMyAccessQuery(), Ct))).Value;
+        return (await _world.RequestAsync(r => new GetMyAccessHandler(r.ProposalAccess, r.WorkflowAccess).Handle(new GetMyAccessQuery(), Ct))).Value;
     }
 
     [Fact]

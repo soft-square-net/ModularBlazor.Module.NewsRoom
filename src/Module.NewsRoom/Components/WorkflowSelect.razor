@@ -1,0 +1,58 @@
+@*
+  The workflows a post of a kind and press may run. The preselected one is the press's default, else the default for
+  every press; without a default the moderator has to pick one, and with none listed the post is approved without.
+*@
+
+@if (Options is { } options)
+{
+  if (options.Items.Count == 0)
+  {
+    <p class="mud-typography mud-typography-body2 nr-warning" role="status">@L["No workflow is listed for this kind and press. You can still approve; choose one on the project once it is listed."]</p>
+  }
+  else
+  {
+    <div class="mud-input-control nr-field">
+      <label class="mud-input-label" for="@Id">@L["Workflow"] *</label>
+      <div class="mud-input-wrapper mud-input-wrapper--select">
+        @* Keyed by the options: the browser selects another one when they change and Blazor does not set the value again. *@
+        <select @key="string.Join(',', options.Items.Select(o => o.Id))" id="@Id" class="mud-input-slot"
+                value="@Text(Value ?? options.DefaultId)" disabled="@Disabled"
+                @onchange="e => ValueChanged.InvokeAsync(Parse(e.Value?.ToString()))">
+          @if (options.DefaultId is null)
+          {
+            <option value="">—</option>
+          }
+          @foreach (var option in options.Items)
+          {
+            <option value="@option.Id">@Label(option, options.DefaultId)</option>
+          }
+        </select>
+      </div>
+      @if (options.DefaultId is null && Value is null)
+      {
+        <div class="mud-input-helper-text">@L["None is the default: choose one."]</div>
+      }
+    </div>
+  }
+}
+
+@code {
+  [Parameter, EditorRequired] public string Id { get; set; } = "";
+  [Parameter] public WorkflowOptionsDto? Options { get; set; }
+  [Parameter] public int? Value { get; set; }
+  [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+  [Parameter] public bool Disabled { get; set; }
+  [Parameter, EditorRequired] public Names Names { get; set; } = default!;
+  [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+
+  private static string Text(int? id) => id?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+  private static int? Parse(string? value) => int.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : null;
+
+  private string Label(WorkflowOptionDto option, int? defaultId)
+  {
+    var scope = option.PressId is null ? L["every press"].Value : L["this press"].Value;
+    var label = $"{Names.Localized(option.Name, option.NameAr)} ({scope}, {L["version {0}", option.DefinitionVersion]})";
+    return option.Id == defaultId ? $"{label} — {L["default"]}" : label;
+  }
+}

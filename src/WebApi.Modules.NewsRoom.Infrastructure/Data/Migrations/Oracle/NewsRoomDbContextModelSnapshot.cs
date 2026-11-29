@@ -199,8 +199,15 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("DraftStartedAt")
                         .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
 
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
                     b.Property<int?>("PostId")
                         .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("PostKey")
+                        .HasMaxLength(76)
+                        .HasColumnType("NVARCHAR2(76)");
 
                     b.Property<string>("PostKind")
                         .IsRequired()
@@ -213,6 +220,10 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
 
                     b.Property<bool>("PostScheduled")
                         .HasColumnType("BOOLEAN");
+
+                    b.Property<string>("PressId")
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)");
 
                     b.Property<string>("ProposalAuthorId")
                         .IsRequired()
@@ -262,7 +273,32 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("NUMBER(10)");
 
+                    b.Property<string>("WorkflowDefinitionId")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<int?>("WorkflowDefinitionVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<int?>("WorkflowId")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<bool>("WorkflowIsSystem")
+                        .HasColumnType("BOOLEAN");
+
+                    b.Property<string>("WorkflowName")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<string>("WorkflowNameAr")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("PostKey")
+                        .IsUnique()
+                        .HasFilter("\"PostKey\" IS NOT NULL");
 
                     b.HasIndex("ProposalId");
 
@@ -275,6 +311,81 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Infrastructure.Data.Migrations
                     b.HasIndex("TenantId", "State");
 
                     b.ToTable("newsroom_post_projects", (string)null);
+                });
+
+            modelBuilder.Entity("soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate.PostWorkflow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("NUMBER(10)");
+
+                    OraclePropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("DefaultKey")
+                        .HasMaxLength(266)
+                        .HasColumnType("NVARCHAR2(266)");
+
+                    b.Property<string>("DefinitionId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<int?>("DefinitionVersion")
+                        .HasColumnType("NUMBER(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<string>("NameAr")
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<bool>("NeedsReview")
+                        .HasColumnType("BOOLEAN");
+
+                    b.Property<string>("PostKind")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)");
+
+                    b.Property<string>("PressId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("NVARCHAR2(100)");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("NVARCHAR2(64)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("TIMESTAMP(7) WITH TIME ZONE");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("NVARCHAR2(200)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("NUMBER(10)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DefaultKey")
+                        .IsUnique()
+                        .HasFilter("\"DefaultKey\" IS NOT NULL");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "PostKind");
+
+                    b.ToTable("newsroom_post_workflows", (string)null);
                 });
 
             modelBuilder.Entity("soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate.Proposal", b =>

@@ -24,6 +24,8 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
     Order = 35, Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
 [assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "article", Order = 30,
     Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
+[assembly: MenuLink("workflows", "Post workflows", "newsroom/admin/workflows", Parent = "newsroom", Icon = "rule_settings", Order = 38,
+    Permissions = new[] { "newsroom.manage" })]
 [assembly: MenuLink("bindings", "Workflow bindings", "newsroom/admin/bindings", Parent = "newsroom", Icon = "account_tree", Order = 40,
     Permissions = new[] { "newsroom.manage" })]
 [assembly: MenuLink("routing", "Routing rules", "newsroom/admin/routing", Parent = "newsroom", Icon = "alt_route", Order = 50,

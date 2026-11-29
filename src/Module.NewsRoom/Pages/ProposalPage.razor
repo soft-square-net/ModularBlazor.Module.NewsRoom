@@ -385,7 +385,10 @@
     {
       Version = _proposal!.Version,
       Note = string.IsNullOrWhiteSpace(_approveNote) ? null : _approveNote.Trim(),
-      Projects = [.. _lines.Select(l => new ApprovedPost { PostKind = l.Kind, SectionId = l.SectionId!.Value, Categories = l.Categories })],
+      Projects = [.. _lines.Select(l => new ApprovedPost
+      {
+        PostKind = l.Kind, SectionId = l.SectionId!.Value, Categories = l.Categories, WorkflowId = l.WorkflowId,
+      })],
     };
     var result = await Api.ApproveProposalAsync(_proposal.Id, approval);
     Show(result.Proposal);

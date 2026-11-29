@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.ProposalAggregate;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
@@ -80,6 +81,35 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     /// <summary>What went wrong the last time the draft was asked for; null once it exists.</summary>
     public string? DraftError { get; private set; }
 
+    /// <summary>
+    /// The press of the post, from its categories at approval. Null on a project approved before post workflows were
+    /// chosen at approval: its workflow is still what its unit's binding says.
+    /// </summary>
+    public string? PressId { get; private set; }
+
+    /// <summary>The listed workflow that was chosen. The entry may change or go: what runs is the copy below.</summary>
+    public int? WorkflowId { get; private set; }
+
+    public string? WorkflowDefinitionId { get; private set; }
+
+    /// <summary>The exact version the workflow service starts.</summary>
+    public int? WorkflowDefinitionVersion { get; private set; }
+
+    public string? WorkflowName { get; private set; }
+    public string? WorkflowNameAr { get; private set; }
+
+    /// <summary>The chosen entry was one for every press, not the press's own: who may ask for its start again.</summary>
+    public bool WorkflowIsSystem { get; private set; }
+
+    /// <summary>When the whole post is due, fixed at approval: no task of its run is due later.</summary>
+    public DateTimeOffset? EndsAt { get; private set; }
+
+    /// <summary>
+    /// The tenant and <see cref="PostId"/> together, set with the draft: unique, so a post is the draft of one project
+    /// only, whose run it follows.
+    /// </summary>
+    public string? PostKey { get; private set; }
+
     /// <summary>The newest post version whose state event was applied: older ones arriving late are ignored.</summary>
     public int ContentStateVersion { get; private set; }
 
@@ -104,8 +134,9 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     public bool IsFinal => State is ProjectState.Published or ProjectState.Killed;
 
     /// <summary>One line of an approval.</summary>
+    /// <param name="plan">Its press, chosen workflow and end time; null only for a project as it was before those.</param>
     public static PostProject Approve(Proposal proposal, string postKind, Guid sectionId, string sectionPath,
-        IReadOnlyList<string> categories, string by, string? note, DateTimeOffset now)
+        IReadOnlyList<string> categories, string by, string? note, DateTimeOffset now, ProjectPlan? plan = null)
     {
         if (proposal.State != ProposalState.Approved) throw new DomainException("Only an approved proposal has projects.");
         var project = new PostProject
@@ -128,9 +159,31 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
         project.SetKind(postKind);
         project.SetSection(sectionId, sectionPath);
         project.SetCategories(categories);
+        if (plan is not null)
+        {
+            project.SetPress(plan.PressId);
+            project.SetWorkflow(plan.Workflow);
+            project.EndsAt = plan.EndsAt;
+        }
         project.Raise(new ProjectWasAssigned(project.Snapshot(), null));
         project.Raise(new ProjectStateWasChanged(project.Snapshot(), null, by, project.ApprovalNote, now));
         return project;
+    }
+
+    /// <summary>
+    /// A moderator chooses the workflow of a project that was approved without one, because none was listed then. It is
+    /// chosen once: a run cannot be swapped for another one. A wrong choice is answered by killing the project.
+    /// </summary>
+    public void ChooseWorkflow(ChosenWorkflow workflow, DateTimeOffset now)
+    {
+        if (PressId is null)
+            throw new DomainException("This project was approved before workflows were chosen: its unit's binding says what runs.");
+        if (State != ProjectState.Approved)
+            throw new DomainException($"A workflow is chosen for an approved project; this one is {State}.");
+        if (WorkflowDefinitionId is not null)
+            throw new DomainException("The project already has its workflow, which cannot be changed.");
+        SetWorkflow(workflow);
+        Touch(now);
     }
 
     /// <summary>
@@ -201,6 +254,7 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
         if (postId <= 0 || string.IsNullOrWhiteSpace(publicId) || publicId.Length > PostPublicIdMaxLength)
             throw new DomainException("A draft post has an id and a public id.");
         PostId = postId;
+        PostKey = KeyOfPost(TenantId, postId);
         PostPublicId = publicId;
         DraftBy = null;
         DraftStartedAt = null;
@@ -261,10 +315,15 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     /// The moderator's correction. From NeedsModeration it is a new approval (the workflow checks again); a project without
     /// its draft just keeps the corrected values.
     /// </summary>
+    /// <param name="route">
+    /// For a project with a press: its press after the correction and the workflow it then has. The workflow can differ
+    /// from the stored one only when the kind or the press changes (before the draft), or when none was chosen.
+    /// </param>
     public void Fix(string postKind, Guid sectionId, string sectionPath, IReadOnlyList<string> categories, string by, string? note,
-        DateTimeOffset now)
+        DateTimeOffset now, ProjectRoute? route = null)
     {
         CheckCanFix(postKind);
+        if (PressId is not null && route is not null) Reroute(postKind.Trim(), route);
         var previousSection = SectionId;
         SetKind(postKind);
         SetSection(sectionId, sectionPath);
@@ -291,6 +350,44 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
 
         if (previousSection != SectionId) Raise(new ProjectWasAssigned(Snapshot(), previousSection));
     }
+
+    private void Reroute(string postKind, ProjectRoute route)
+    {
+        var moved = postKind != PostKind || route.PressId != PressId;
+        if (moved && PostId is not null)
+            throw new DomainException("The kind and the press cannot change once the draft post exists.");
+        if (!moved && WorkflowDefinitionId is not null)
+        {
+            if (route.Workflow is { } other && other.OptionId != WorkflowId)
+                throw new DomainException("The project already has its workflow, which cannot be changed.");
+            return; // keeps the copy it has, whatever the listed entry says now
+        }
+        SetPress(route.PressId);
+        SetWorkflow(route.Workflow);
+    }
+
+    private void SetPress(string pressId)
+    {
+        var press = pressId?.Trim() ?? "";
+        if (press.Length is 0 or > PostWorkflow.PressIdMaxLength) throw new DomainException("A post has a press.");
+        PressId = press;
+    }
+
+    private void SetWorkflow(ChosenWorkflow? workflow)
+    {
+        WorkflowId = workflow?.OptionId;
+        WorkflowDefinitionId = workflow?.DefinitionId;
+        WorkflowDefinitionVersion = workflow?.DefinitionVersion;
+        WorkflowName = workflow?.Name;
+        WorkflowNameAr = workflow?.NameAr;
+        WorkflowIsSystem = workflow?.IsSystem ?? false;
+    }
+
+    /// <summary>The value of <see cref="PostKey"/>.</summary>
+    public const int PostKeyMaxLength = 64 + 1 + 11;
+
+    public static string KeyOfPost(string tenantId, int postId) =>
+        $"{tenantId}/{postId.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     /// <summary>A moderator stops it for good, any time before it is published.</summary>
     public void Kill(string by, string? reason, DateTimeOffset now)

@@ -10,7 +10,10 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Bindings;
 /// <summary>The workflow that applies to a kind in a unit.</summary>
 public sealed record ResolveBindingQuery(string? KindType, string? Kind, Guid UnitId) : IQuery<Result<BindingResolution>>;
 
-/// <summary>A project's main workflow: the binding of its post kind on its Section or above.</summary>
+/// <summary>
+/// A project's main workflow: the one chosen for it, or, for a project from before workflows were chosen, the binding of
+/// its post kind on its Section or above.
+/// </summary>
 public sealed record GetProjectWorkflowQuery(Guid Id) : IQuery<Result<BindingResolution>>;
 
 public sealed class ResolveBindingHandler(IReadRepository<WorkflowBinding> bindings, IUnitLookup units, ILogger<ResolveBindingHandler> log)
@@ -42,6 +45,12 @@ public sealed class GetProjectWorkflowHandler(IReadRepository<PostProject> proje
         var project = await projects.FirstOrDefaultAsync(new ProjectByIdSpec(query.Id), ct);
         if (project is null || !await access.CanSeeAsync(project, ct))
             return Result<BindingResolution>.NotFound(ProjectResults.NotFoundMessage(query.Id));
+
+        if (project.PressId is { } press)
+            return project.WorkflowDefinitionId is { } definition
+                ? new BindingResolution(0, BindingKinds.Post, project.PostKind, project.SectionId, Guid.Empty, definition,
+                    project.WorkflowDefinitionVersion, project.EndsAt, press)
+                : Result<BindingResolution>.Conflict(ProjectViews.NoWorkflowChosen);
 
         // The project's stored Section path follows unit moves, so Organization is not asked.
         var candidates = await bindings.ListAsync(new BindingsOfKindSpec(BindingKind.Post, project.PostKind), ct);

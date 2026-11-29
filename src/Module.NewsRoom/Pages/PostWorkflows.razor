@@ -1,0 +1,267 @@
+@page "/newsroom/admin/workflows"
+@inherits NewsRoomPageBase
+
+@*
+  The workflows a moderator may choose for a post, per post kind: for every press (a tenant-wide newsroom.manage), or for
+  one press (newsroom.manage on that press). Each list has at most one default. A project keeps its own copy of what was
+  chosen, so a change here changes no project.
+*@
+
+<PageHeader Title="@L["Post workflows"]" />
+
+<div class="mud-container nr-page">
+  <header class="nr-header">
+    <p class="mud-typography mud-typography-body1 nr-muted">@L["The moderator chooses one of these for each approved post. A press's own default comes before the default for every press."]</p>
+    <p class="mud-typography mud-typography-body2 nr-muted">@L["Give the exact published version. The workflow service starts it only if it is published and labelled for every press or for the post's press."]</p>
+  </header>
+
+  <PageNotices Error="@Error" Notes="Notes" />
+
+  @if (!Access.ManagesWorkflows)
+  {
+    <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["This page needs newsroom.manage for the whole organisation or for a press."])</p>
+  }
+  else
+  {
+    @if (_items.Any(w => w.NeedsReview))
+    {
+      <p class="nr-alert nr-warning" role="status">@L["Some entries were converted from unit bindings. No post can choose them until they are checked: open each one, give its exact version, and save it."]</p>
+    }
+
+    <section class="mud-paper mud-elevation-1 nr-card">
+      <h2 class="mud-typography mud-typography-h6">@(_editing is null ? L["Add a workflow"] : L["Change the workflow"])</h2>
+      <div class="nr-grid">
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-kind">@L["Post kind"] *</label>
+          @if (Names.Kinds.Count > 0 && _editing is null)
+          {
+            <div class="mud-input-wrapper mud-input-wrapper--select">
+              <select id="nr-wf-kind" class="mud-input-slot" value="@_kind" @onchange='e => _kind = e.Value?.ToString() ?? ""'>
+                <option value="">—</option>
+                @foreach (var kind in Names.Kinds)
+                {
+                  <option value="@kind.Key">@Names.Kind(kind.Key)</option>
+                }
+              </select>
+            </div>
+          }
+          else
+          {
+            <div class="mud-input-wrapper"><input id="nr-wf-kind" class="mud-input-slot" dir="ltr" @bind="_kind" disabled="@(_editing is not null)" /></div>
+          }
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-press">@L["Listed for"] *</label>
+          <div class="mud-input-wrapper mud-input-wrapper--select">
+            <select id="nr-wf-press" class="mud-input-slot" value="@_press" disabled="@(_editing is not null)"
+                    @onchange='e => _press = e.Value?.ToString() ?? ""'>
+              @if (_managesAll || _editing is { PressId: null })
+              {
+                <option value="">@L["Every press"]</option>
+              }
+              @foreach (var press in PressChoices())
+              {
+                <option value="@press">@Names.Press(press)</option>
+              }
+            </select>
+          </div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-definition">@L["Workflow definition id"] *</label>
+          <div class="mud-input-wrapper"><input id="nr-wf-definition" class="mud-input-slot" dir="ltr" @bind="_definition" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-version">@L["Definition version"] *</label>
+          <div class="mud-input-wrapper"><input id="nr-wf-version" class="mud-input-slot" dir="ltr" type="number" min="1" @bind="_version" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-name">@L["Name (English)"] *</label>
+          <div class="mud-input-wrapper"><input id="nr-wf-name" class="mud-input-slot" dir="ltr" maxlength="200" @bind="_name" /></div>
+        </div>
+        <div class="mud-input-control">
+          <label class="mud-input-label" for="nr-wf-name-ar">@L["Name (Arabic)"]</label>
+          <div class="mud-input-wrapper"><input id="nr-wf-name-ar" class="mud-input-slot" dir="rtl" lang="ar" maxlength="200" @bind="_nameAr" /></div>
+        </div>
+      </div>
+      <label class="nr-check"><input type="checkbox" @bind="_isDefault" /> @L["Preselect it (the default of this list)"]</label>
+      <div class="nr-actions">
+        <button type="button" class="mud-button-root mud-button-filled mud-button-primary mud-button-medium" @onclick="SaveAsync" disabled="@Busy">@L["Save"]</button>
+        @if (_editing is not null)
+        {
+          <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="Clear">@L["Back"]</button>
+        }
+      </div>
+    </section>
+
+    <section class="mud-paper mud-elevation-1 nr-card">
+      @if (_items.Count == 0)
+      {
+        <p class="mud-typography mud-typography-body2 nr-muted">@(Busy ? L["Loading…"] : L["No workflow is listed yet."])</p>
+      }
+      else
+      {
+        <div class="nr-table-scroll">
+          <table class="nr-table">
+            <thead><tr><th>@L["Post kind"]</th><th>@L["Listed for"]</th><th>@L["Name"]</th><th>@L["Workflow definition id"]</th><th>@L["Definition version"]</th><th>@L["Updated"]</th><th>@L["Actions"]</th></tr></thead>
+            <tbody>
+              @foreach (var w in _items)
+              {
+                <tr @key="w.Id">
+                  <td><bdi>@Names.Kind(w.PostKind)</bdi></td>
+                  <td><bdi>@(w.PressId is { } own ? Names.Press(own) : L["Every press"].Value)</bdi></td>
+                  <td>
+                    <bdi>@Names.Localized(w.Name, w.NameAr)</bdi>
+                    @if (w.IsDefault)
+                    {
+                      <span class="nr-chip">@L["default"]</span>
+                    }
+                    @if (w.NeedsReview)
+                    {
+                      <span class="nr-chip nr-warning">@L["Needs a check"]</span>
+                    }
+                  </td>
+                  <td><bdi dir="ltr">@w.DefinitionId</bdi></td>
+                  <td>@(w.DefinitionVersion is { } v ? v.ToString(System.Globalization.CultureInfo.InvariantCulture) : "—")</td>
+                  <td><bdi dir="ltr">@When(w.UpdatedAt)</bdi></td>
+                  <td class="nr-row-actions">
+                    @if (!w.CanChange)
+                    {
+                      <span class="nr-muted">@L["Read only"]</span>
+                    }
+                    else if (_deleting == w.Id)
+                    {
+                      <span class="nr-confirm" role="alert">
+                        @L["Take it off the list? Projects that chose it keep it."]
+                        <button type="button" class="mud-button-root mud-button-filled mud-button-error mud-button-small" @onclick="() => DeleteAsync(w)" disabled="@Busy">@L["Remove"]</button>
+                        <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => _deleting = null">@L["Keep it"]</button>
+                      </span>
+                    }
+                    else
+                    {
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-small" @onclick="() => Edit(w)">@L["Change"]</button>
+                      <button type="button" class="mud-button-root mud-button-outlined mud-button-error mud-button-small" @onclick="() => _deleting = w.Id">@L["Remove"]</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>
+
+@code {
+  private IReadOnlyList<PostWorkflowDto> _items = [];
+  private IReadOnlyList<string> _managed = [];
+  private bool _managesAll;
+  private PostWorkflowDto? _editing;
+  private int? _deleting;
+  private string _kind = "";
+  private string _press = "";
+  private string _definition = "";
+  private int? _version;
+  private string _name = "";
+  private string _nameAr = "";
+  private bool _isDefault;
+
+  protected override async Task OnAfterRenderAsync(bool firstRender)
+  {
+    if (!firstRender) return;
+    await RunAsync(async () =>
+    {
+      await LoadContextAsync(Lists.Categories | Lists.Kinds);
+      if (!Access.ManagesWorkflows) return;
+      await LoadAsync();
+      Clear();
+    });
+  }
+
+  private async Task LoadAsync()
+  {
+    var list = await Api.ListPostWorkflowsAsync();
+    (_items, _managed, _managesAll) = ([.. list.Items], [.. list.ManagedPresses], list.ManagesAll);
+  }
+
+  /// <summary>
+  /// The presses the form offers: with a tenant-wide grant every press Contents lists (and those of its categories),
+  /// else the ones managed.
+  /// </summary>
+  private IEnumerable<string> PressChoices()
+  {
+    IEnumerable<string> offered = _managesAll
+      ? Names.Presses.Select(p => p.Id).Concat(Names.Categories.Select(c => c.PressId))
+      : _managed;
+    if (_editing?.PressId is { } edited) offered = offered.Append(edited);
+    return offered.Distinct(StringComparer.Ordinal).OrderBy(p => Names.Press(p), StringComparer.CurrentCulture);
+  }
+
+  private void Edit(PostWorkflowDto entry)
+  {
+    _editing = entry;
+    _deleting = null;
+    _kind = entry.PostKind;
+    _press = entry.PressId ?? "";
+    _definition = entry.DefinitionId;
+    _version = entry.DefinitionVersion;
+    _name = entry.Name;
+    _nameAr = entry.NameAr ?? "";
+    _isDefault = entry.IsDefault;
+  }
+
+  private void Clear()
+  {
+    _editing = null;
+    _kind = _definition = _name = _nameAr = "";
+    // A select shows its first option; the value has to say the same.
+    _press = _managesAll ? "" : PressChoices().FirstOrDefault() ?? "";
+    _version = null;
+    _isDefault = false;
+  }
+
+  private async Task SaveAsync()
+  {
+    var saved = await RunAsync(async () =>
+    {
+      var version = _version ?? throw new InvalidOperationException(L["Give the exact version of the definition."]);
+      var nameAr = string.IsNullOrWhiteSpace(_nameAr) ? null : _nameAr.Trim();
+      if (_editing is { } entry)
+        await Api.UpdatePostWorkflowAsync(entry.Id, new PostWorkflowChange
+        {
+          Version = entry.Version, DefinitionId = _definition.Trim(), DefinitionVersion = version, Name = _name.Trim(),
+          NameAr = nameAr!, IsDefault = _isDefault,
+        });
+      else
+        await Api.CreatePostWorkflowAsync(new NewPostWorkflow
+        {
+          PostKind = _kind.Trim(), PressId = _press.Length > 0 ? _press : null!, DefinitionId = _definition.Trim(),
+          DefinitionVersion = version, Name = _name.Trim(), NameAr = nameAr!, IsDefault = _isDefault,
+        });
+      await LoadAsync();
+      Clear();
+    }, L["Saved."]);
+    if (!saved && FailedStatus == 409) await RefreshAsync();
+  }
+
+  private async Task DeleteAsync(PostWorkflowDto entry)
+  {
+    var removed = await RunAsync(async () =>
+    {
+      await Api.DeletePostWorkflowAsync(entry.Id, entry.Version);
+      if (_editing?.Id == entry.Id) Clear();
+      await LoadAsync();
+    }, L["Removed."]);
+    _deleting = null;
+    if (!removed) await RefreshAsync();
+  }
+
+  /// <summary>After a conflict: the list as it is now, keeping the server's explanation on screen.</summary>
+  private async Task RefreshAsync()
+  {
+    var error = Error;
+    await RunAsync(LoadAsync);
+    if (_editing is { } editing && _items.FirstOrDefault(w => w.Id == editing.Id) is { } now) _editing = now;
+    Error = error;
+  }
+}

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.Specifications;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Posts;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workflows;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 
@@ -10,7 +11,7 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 /// it has no draft post. What is not given stays. New categories are first set on the post in Content, as the moderator.
 /// </summary>
 public sealed record FixProjectCommand(Guid Id, int Version, string? PostKind, Guid? SectionId, IReadOnlyList<string>? Categories,
-    string? Note) : ICommand<Result<ProjectDto>>;
+    string? Note, int? WorkflowId = null) : ICommand<Result<ProjectDto>>;
 
 /// <summary>A moderator stops a project before it is published. The post in Content stays as it is.</summary>
 public sealed record KillProjectCommand(Guid Id, int Version, string? Reason) : ICommand<Result<ProjectDto>>;
@@ -23,7 +24,8 @@ public sealed record KillProjectCommand(Guid Id, int Version, string? Reason) : 
 public sealed record DraftProjectPostCommand(Guid Id, int Version, bool AbandonEarlier) : ICommand<Result<ProjectDto>>;
 
 public sealed class FixProjectHandler(IRepository<PostProject> projects, ProjectAccess access, ProjectChoices choices,
-    IContentPosts content, IProjectSaves saves, ProjectViews views, TimeProvider clock, ILogger<FixProjectHandler> log)
+    PostWorkflowChoices workflows, IContentPosts content, IProjectSaves saves, ProjectViews views, TimeProvider clock,
+    ILogger<FixProjectHandler> log)
     : ICommandHandler<FixProjectCommand, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(FixProjectCommand command, CancellationToken ct)
@@ -38,6 +40,9 @@ public sealed class FixProjectHandler(IRepository<PostProject> projects, Project
             command.Categories is { Count: > 0 } wanted ? wanted : project.Categories, "project", ct);
         if (!choice.IsSuccess) return choice.Map(_ => default(ProjectDto)!);
 
+        var routed = await RouteAsync(project, choice.Value, command.WorkflowId, ct);
+        if (!routed.IsSuccess) return routed.Map(_ => default(ProjectDto)!);
+
         if (project.PostId is { } postId && command.Categories is { Count: > 0 })
         {
             var set = await SetCategoriesAsync(postId, choice.Value.Categories, ct);
@@ -50,12 +55,41 @@ public sealed class FixProjectHandler(IRepository<PostProject> projects, Project
         for (var attempt = 0; ; attempt++)
         {
             project.Fix(choice.Value.PostKind, choice.Value.SectionId, choice.Value.SectionPath, choice.Value.Categories,
-                access.UserId!, command.Note, clock.GetUtcNow());
+                access.UserId!, command.Note, clock.GetUtcNow(), routed.Value.Route);
             if (await saves.TrySaveAsync(project, ct)) return await views.OfAsync(project, ct);
             project = await projects.FirstOrDefaultAsync(new ProjectByIdSpec(command.Id), ct);
             if (attempt >= 2 || project is null || project.State != state || project.ApprovalNumber != approval)
                 return Result<ProjectDto>.Conflict(ProjectResults.Raced);
         }
+    }
+
+    private sealed record Routed(ProjectRoute? Route);
+
+    /// <summary>
+    /// The press and workflow the corrected project has; worked out before anything is changed anywhere. Another workflow
+    /// than the stored one is possible only while there is no draft and the kind or press changes. A project from before
+    /// workflows were chosen keeps to its unit's binding.
+    /// </summary>
+    private async Task<Result<Routed>> RouteAsync(PostProject project, ProjectChoice choice, int? wanted, CancellationToken ct)
+    {
+        if (project.PressId is null)
+            return wanted is null
+                ? new Routed(null)
+                : Result<Routed>.Conflict("This project was approved before workflows were chosen: its unit's binding says what runs.");
+
+        var moved = choice.PostKind != project.PostKind || choice.PressId != project.PressId;
+        if (moved && project.PostId is not null)
+            return Result<Routed>.Conflict("The kind and the press cannot change once the draft post exists.");
+        if (!moved && project.WorkflowDefinitionId is not null)
+            return wanted is null || wanted == project.WorkflowId
+                ? new Routed(new ProjectRoute(choice.PressId, null))
+                : Result<Routed>.Conflict("The project already has its workflow, which cannot be changed.");
+        if (!moved && wanted is null) return new Routed(new ProjectRoute(choice.PressId, null));
+
+        var selected = await workflows.SelectAsync(choice.PostKind, choice.PressId, wanted, "project", ct);
+        return selected.IsSuccess
+            ? new Routed(new ProjectRoute(choice.PressId, selected.Value.Workflow))
+            : selected.Map(_ => default(Routed)!);
     }
 
     /// <summary>The post's categories become the moderator's choice; nothing is sent when they already are.</summary>

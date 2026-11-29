@@ -7,8 +7,8 @@ members propose stories, moderators of their organization unit decide on them, a
 projects. It is built on platform **1.0.0-preview.9**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
-**What is here now:** proposals, the moderator's decision, post projects up to publication, workflow bindings,
-routing rules, the workload read model, live topics, the API the workflow service uses, the [client pages](#client) with
+**What is here now:** proposals, the moderator's decision, post projects up to publication, the [workflows chosen for
+posts](#post-workflows), workflow bindings, routing rules, the workload read model, live topics, the API the workflow service uses, the [client pages](#client) with
 a moderation board and a project board, and what the platform's [My work](#my-work) needs to know about a project.
 
 ## Proposals
@@ -57,7 +57,7 @@ not have, **503** when Organization cannot answer.
 ## Post projects
 
 Approving makes one **post project** for each post the story becomes:
-`projects: [{ postKind, sectionId, categories }]`, 1 to `NewsRoom:MaxProjectsPerApproval` lines. `postKind` is a
+`projects: [{ postKind, sectionId, categories, workflowId }]` (the [workflow](#post-workflows) may be left out), 1 to `NewsRoom:MaxProjectsPerApproval` lines. `postKind` is a
 published DynamicFields root post field (such as `post.news`), `sectionId` an Organization unit of type `section`, and
 `categories` Content category ids of one press, the primary one first (left out: the proposal's suggested categories). A
 bad choice answers **400** naming the field, and a service that cannot answer **503**; nothing is saved either way.
@@ -76,6 +76,8 @@ text, without its HTML. NewsRoom **never sets the post's unit**: the workflow se
 A draft that cannot be made does not undo the approval. The project stays `Approved` without a post, `draftError` says
 why, and a moderator repeats it with `POST /projects/{id}/draft`. Repeating is safe:
 
+- a post is the draft of **one project only** (the database refuses a second one), because its workflow run is bound to
+  it once;
 - the request is saved on the project before Content is called, and no other one starts while it may be running
   (`NewsRoom:DraftLeaseSeconds`);
 - it carries Content's `idempotencyKey`, so when an answer was lost (`draftPending`), the same moderator's retry gets the
@@ -145,14 +147,89 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 | `GET /projects/{id}` | any signed-in user who may see it | One project |
 | `GET /projects/{id}/proposal` | any signed-in user who may see it | The proposal it came from, with its values |
 | `POST /projects/{id}/state` `{ state, approvalNumber, reason }` | `newsroom.workflow` | The workflow's report |
-| `POST /projects/{id}/fix` `{ version, postKind, sectionId, categories, note }` | `newsroom.moderate` | Correct it; what is left out stays |
+| `POST /projects/{id}/fix` `{ version, postKind, sectionId, categories, note, workflowId }` | `newsroom.moderate` | Correct it; what is left out stays |
+| `POST /projects/{id}/workflow/choose` `{ version, workflowId }` | `newsroom.moderate` | Choose the workflow of a project that has none |
 | `POST /projects/{id}/kill` `{ version, reason }` | `newsroom.moderate` | Stop it for good |
 | `POST /projects/{id}/draft` `{ version, abandonEarlier }` | `newsroom.moderate` | Make the missing draft post (200 if it exists) |
+
+## Post workflows
+
+The moderator who approves a post chooses its main workflow from a list kept per **post kind**, either for **every
+press** (the system's list) or for **one press**. An entry names a workflow definition and the **exact version** that
+runs, with a name in English and, optionally, Arabic. Each list has at most one **default**. For a post the moderator is
+offered the entries of its press and the system's; the preselected one is the press's default, else the system's. Without
+a default they have to pick one. NewsRoom does not check that a definition exists, is published or carries a press label:
+**the workflow service checks all three when it starts** it, and starts nothing that is unpublished or labelled for
+another press. A refused start leaves the project `Approved`.
+
+| Who | May |
+| --- | --- |
+| `newsroom.manage` tenant-wide | Everything, including the system's entries and default |
+| `newsroom.manage` on `press:{id}` | Add, change and remove that press's entries and default; read the system's entries |
+| `newsroom.manage` on a unit only | Nothing here (404) |
+
+**What a project stores.** At approval it records the post's **press** (that of its categories), the chosen definition
+and version with the entry's names, and the **end time**: the approval time plus Content's processing time for the press
+and Section (`GET /api/content/processing-times/resolve`, so the moderator needs a Content permission on posts or
+reviews, and Content must serve it; if it does not answer, nothing is approved: 503). The workflow service gets all of it
+from `GET /projects/{id}/workflow`, and no task is due after the end time. The stored copy does not change when the list
+does.
+
+**No switching.** A project's workflow cannot be replaced: kill the project with a reason and propose the story again.
+Two exceptions come before anything can run: a correction that changes the kind or press of a project **without its
+draft post** chooses again; and a project approved while nothing was listed (`needsWorkflow`) gets one with
+`POST /projects/{id}/workflow/choose`, which tells the workflow service when the draft exists. A correction never moves
+the end time.
+
+**Asking again** (below) needs `newsroom.manage` over the list the workflow came from: tenant-wide for a system entry,
+else on the press or tenant-wide.
+
+| Method and route (under `/api/newsroom`) | Permission | What it does |
+| --- | --- | --- |
+| `GET /post-workflows?postKind=` | `newsroom.manage` tenant-wide or on a press | The entries the caller may read, and which they may change |
+| `POST /post-workflows` `{ postKind, pressId, definitionId, definitionVersion, name, nameAr, isDefault }` | as above, for the list | Add: 201. Without `pressId`, for every press |
+| `PUT /post-workflows/{id}` `{ version, definitionId, definitionVersion, name, nameAr, isDefault }` | as above | Change; the kind and press stay |
+| `DELETE /post-workflows/{id}?version=` | as above | Remove; projects that chose it keep it |
+| `GET /post-workflows/choices?postKind=&pressId=` | `newsroom.moderate` or `newsroom.manage` | What a post of that kind and press may run, and the default |
+
+### Upgrading to post workflows
+
+Upgrade in this order: **Content** (one that serves processing times), then **Module.Elsa** (an older one ignores the
+end time and the press of a chosen workflow), then NewsRoom. Leave Content's per-tenant workflow switch off.
+
+**Drain first.** For each tenant:
+
+1. Tell moderators to stop approving proposals (there is no switch: withhold `newsroom.moderate` if you need one).
+2. Finish or kill the projects whose workflow is running. Check that no project is left in `Approved`, `InProduction`,
+   `ReadyForDesk`, `Scheduled` or `NeedsModeration` that you expect a workflow to carry on.
+3. Check the dead letters of the workflow module, and replay or discard them.
+4. Upgrade, in the order above.
+
+**What the upgrade does** (migration `PostWorkflows`):
+
+- Projects approved before it keep working as before: their unit's **binding** says what runs, and no press, version or
+  end time is stored for them.
+- Each project is recorded as the owner of its draft post. Should two projects already name one post, the older keeps it.
+- Each distinct **post kind binding** (kind, definition, version) becomes a system entry marked **Needs a check**. Such
+  an entry cannot be chosen and is not a default. The bindings themselves stay.
+
+**Then a tenant admin must**, before approvals are resumed (until then new projects are approved **without a workflow**):
+
+1. Open **Post workflows** and take each converted entry: check the definition in the Workflows module, give the exact
+   **published** version (an entry converted from a binding without a version has none), name it, and save it.
+2. Check its press label there. A definition labelled for one press does not start for another: remove the system entry
+   and add it under that press.
+3. Set a default for each post kind, or leave moderators to pick.
+4. Check what was bound on **units**: a unit's own binding no longer decides what new posts run. If two units ran
+   different workflows for one kind, both are now listed for every press, and the moderator picks.
+
+Content kind bindings (sub-workflows) are unchanged. The workflow module's dry run still reads post bindings.
 
 ## Workflow bindings and routing
 
 A **binding** says which workflow definition (an id, and optionally a version; without one the latest published) runs
-for a **post kind** (the main workflow) or a **content kind** (its sub-workflow) on a unit. Units below inherit it until
+for a **content kind** (its sub-workflow) on a unit, and, for projects approved before [post workflows](#post-workflows)
+only, for a **post kind** (the main workflow). What follows about a project's binding is about those older projects. Units below inherit it until
 one has its own. A kind is a DynamicFields field key, matched exactly; there is no binding for "every kind". NewsRoom
 does not check that the definition exists.
 
@@ -189,7 +266,7 @@ serves none of them), so a client can check any chosen Section for a workflow.
 | `PUT /bindings/{id}` `{ version, definitionId, definitionVersion }` | `newsroom.manage` on the unit | Change what runs |
 | `DELETE /bindings/{id}?version=` | `newsroom.manage` on the unit | Unbind |
 | `GET /bindings/resolve?kindType=&kind=&unitId=` | `newsroom.workflow` or `newsroom.manage` | What applies on a unit; 409 when nothing |
-| `GET /projects/{id}/workflow` | any signed-in user who may see the project | Its main workflow; 409 when nothing |
+| `GET /projects/{id}/workflow` | any signed-in user who may see the project | Its main workflow: the chosen one (with `pressId` and `endsAt`), or an older project's binding; 409 when none |
 | `POST /projects/{id}/workflow/ask` | `newsroom.manage` on the unit of the binding that applies, for a project the caller may see | Ask again for the workflow of an `Approved` project with a draft; 409 otherwise |
 | `GET /routing-rules`, `POST /routing-rules`, `PUT /routing-rules/{id}`, `DELETE /routing-rules/{id}?version=` | `newsroom.manage` tenant-wide | Manage the rules `{ contentKind, unitId or unitTag, order }` |
 | `POST /routing/route` `{ contentKind, categories }` | `newsroom.workflow` or `newsroom.manage` | `{ unitId, unitPath, ruleId }`, all null when no rule leads to a unit |
@@ -237,12 +314,13 @@ reloads through the API.
 | `newsroom.moderate` | Approving, returning and cancelling proposals; fixing and killing projects |
 | `newsroom.projects` | Following post projects |
 | `newsroom.workflow` | The workflow service: reading projects and their proposals (never drafts), reporting project states, asking for bindings, routing and workload |
-| `newsroom.manage` | Workflow bindings on its units; tenant-wide, also routing rules and reconciling the workload |
+| `newsroom.manage` | Workflow bindings on its units; on a press, that press's [post workflows](#post-workflows); tenant-wide, all of these, routing rules and reconciling the workload |
 
-A grant is tenant-wide or on a unit scope (`unit:{id}`), which covers the unit and every unit below it. The endpoints
+A grant is tenant-wide or on a unit scope (`unit:{id}`), which covers the unit and every unit below it; for post
+workflows it can also be on a press scope (`press:{id}`). The endpoints
 require the permission in some scope (the project reads need only a signed-in user); the use cases check it on the
 proposal's or the project's unit. `GET /access/mine` (any NewsRoom permission) answers the caller's user id and, per
-permission they hold, whether it is tenant-wide or on which units; the pages use it to offer only what will be accepted.
+permission they hold, whether it is tenant-wide or on which units (and, for `newsroom.manage`, which presses); the pages use it to offer only what will be accepted.
 Grant the workflow's service account `newsroom.workflow` tenant-wide. When
 Organization moves a unit (`org.unit-moved.v1`), the stored unit paths follow.
 
@@ -339,6 +417,7 @@ menu shows the entries the caller's permissions allow, and a page offers only th
 | `/newsroom/projects`, `/newsroom/projects/{id}` | **Post projects**: state, setup error, draft retry (or giving up on an unanswered request, after checking Content), correction, kill, the link to the post |
 | `/newsroom/moderation-board` | **Moderation board** (`newsroom.moderate`): see [Boards](#boards) |
 | `/newsroom/project-board` | **Project board**: see [Boards](#boards) |
+| `/newsroom/admin/workflows` | [Post workflows](#post-workflows) (`newsroom.manage` tenant-wide or on a press) |
 | `/newsroom/admin/bindings` | Workflow bindings (`newsroom.manage`) |
 | `/newsroom/admin/routing` | Routing rules (`newsroom.manage` tenant-wide) |
 | `/newsroom/admin/workload` | A unit's workload; reconcile (pruning is off unless ticked) |
@@ -371,9 +450,10 @@ scroll sideways when they do not fit, and stand one under another on a narrow sc
 NewsRoom adds a **Workflow status** pane to the studio of
 [Module.ContentDesigner](https://github.com/soft-square-net/ModularBlazor.Module.ContentDesigner) (a dock panel for
 `contentdesigner` and `content.post`; neither module references the other). For the open post it shows the project's
-state and reason, the setup error and any draft error, the workflow bound to the project, and a link to the project. It
+state and reason, the setup error and any draft error, the project's workflow (chosen, with its due time, or bound), and
+a link to the project. It
 reloads when the project's live board says something changed, and every 30 seconds besides, for whoever may not follow
-that board. It shows the binding that applies now, **not** the progress of a running workflow. It lists only a project
+that board. It shows what was chosen, or the binding that applies now, **not** the progress of a running workflow. It lists only a project
 the caller may see, and holders of any of `newsroom.moderate`, `newsroom.projects`, `newsroom.workflow` and
 `newsroom.propose` get the pane. A studio layout saved before the pane existed does not show it: use the studio's **Reset
 layout** button.
@@ -437,7 +517,8 @@ After an endpoint change, export the OpenAPI document again; the next build of t
 ## Installing
 
 The module needs a platform on **1.0.0-preview.9** or later (its WebApi, Blazor client and identity service), for the
-work-item types and user names: see the platform's "Upgrading a module to preview.9". It has no new migration.
+work-item types and user names: see the platform's "Upgrading a module to preview.9". Migration `PostWorkflows` changes
+the tenants' databases: read [Upgrading to post workflows](#upgrading-to-post-workflows) before you install it.
 
 Zip the build output of `WebApi.Modules.NewsRoom.Web` (`bin/<Configuration>/net10.0`), upload it on the Host Modules
 page as a platform admin, activate it, and set `NewsRoom:ApiBaseUrl`. Then upload the client parts on the Client

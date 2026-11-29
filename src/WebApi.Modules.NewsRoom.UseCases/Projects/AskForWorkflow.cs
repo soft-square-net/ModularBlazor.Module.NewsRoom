@@ -4,6 +4,8 @@ using soft.square.net.WebApi.Contracts.Messaging;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.PostProjectAggregate.Specifications;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workflows;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Events;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Proposals;
 
@@ -19,7 +21,8 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 public sealed record AskForWorkflowCommand(Guid Id) : ICommand<Result<ProjectDto>>;
 
 public sealed class AskForWorkflowHandler(IRepository<PostProject> projects, IReadRepository<WorkflowBinding> bindings,
-    ProjectAccess access, ProposalAccess grants, IIntegrationEvents events, IProjectSaves saves, ProjectViews views,
+    ProjectAccess access, ProposalAccess grants, PostWorkflowAccess presses, IIntegrationEvents events, IProjectSaves saves,
+    ProjectViews views,
     ILogger<AskForWorkflowHandler> log) : ICommandHandler<AskForWorkflowCommand, Result<ProjectDto>>
 {
     public async ValueTask<Result<ProjectDto>> Handle(AskForWorkflowCommand command, CancellationToken ct)
@@ -29,13 +32,24 @@ public sealed class AskForWorkflowHandler(IRepository<PostProject> projects, IRe
         if (project is null || !await access.CanSeeAsync(project, ct))
             return Result<ProjectDto>.NotFound(ProjectResults.NotFoundMessage(command.Id));
 
-        // Whoever manages the binding that applies could ask for this already, by removing it and adding it again.
-        var candidates = await bindings.ListAsync(new BindingsOfKindSpec(BindingKind.Post, project.PostKind), ct);
-        if (WorkflowBinding.Nearest(candidates, project.SectionPath) is not { } binding)
-            return Result<ProjectDto>.Conflict(ProjectViews.MissingBinding(project));
-        if (!await grants.HasAsync(NewsRoomPermissions.Manage, binding.UnitPath, ct))
-            return Result<ProjectDto>.Forbidden(
-                $"This needs {NewsRoomPermissions.Manage} on unit {binding.UnitId:N}, whose workflow binding applies, or on one of its parent units.");
+        if (project.PressId is { } press)
+        {
+            if (project.WorkflowDefinitionId is null) return Result<ProjectDto>.Conflict(ProjectViews.NoWorkflowChosen);
+            // Whoever manages the list the chosen workflow came from.
+            var scope = project.WorkflowIsSystem ? PostWorkflow.SystemPress : press;
+            if (!(await presses.ManagedAsync(ct)).CanChange(scope))
+                return Result<ProjectDto>.Forbidden(PostWorkflowRules.Needs(scope));
+        }
+        else
+        {
+            // Whoever manages the binding that applies could ask for this already, by removing it and adding it again.
+            var candidates = await bindings.ListAsync(new BindingsOfKindSpec(BindingKind.Post, project.PostKind), ct);
+            if (WorkflowBinding.Nearest(candidates, project.SectionPath) is not { } binding)
+                return Result<ProjectDto>.Conflict(ProjectViews.MissingBinding(project));
+            if (!await grants.HasAsync(NewsRoomPermissions.Manage, binding.UnitPath, ct))
+                return Result<ProjectDto>.Forbidden(
+                    $"This needs {NewsRoomPermissions.Manage} on unit {binding.UnitId:N}, whose workflow binding applies, or on one of its parent units.");
+        }
 
         // In any later state a workflow, or Contents, has already reported on it.
         if (project.State != ProjectState.Approved || project.PostId is null)

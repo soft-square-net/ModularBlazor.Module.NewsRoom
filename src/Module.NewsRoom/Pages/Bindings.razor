@@ -11,6 +11,12 @@
 <div class="mud-container nr-page">
   <header class="nr-header">
     <p class="mud-typography mud-typography-body1 nr-muted">@L["A binding holds for its unit and the units below it that have no binding of their own."]</p>
+    <p class="nr-alert nr-warning">@L["A binding of a post kind now runs only for projects approved before post workflows. New approvals choose from the Post workflows list. Bindings of content kinds work as before."]
+      @if (Access.ManagesWorkflows)
+      {
+        <a class="nr-link" href="newsroom/admin/workflows">@L["Post workflows"]</a>
+      }
+    </p>
   </header>
 
   <PageNotices Error="@Error" Notes="Notes" />

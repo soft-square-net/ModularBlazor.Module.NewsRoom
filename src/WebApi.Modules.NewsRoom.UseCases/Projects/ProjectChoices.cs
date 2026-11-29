@@ -7,8 +7,9 @@ using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Units;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 
-/// <summary>What a moderator chose for one post, checked.</summary>
-public sealed record ProjectChoice(string PostKind, Guid SectionId, string SectionPath, IReadOnlyList<string> Categories);
+/// <summary>What a moderator chose for one post, checked. <see cref="PressId"/> is that of its categories.</summary>
+public sealed record ProjectChoice(string PostKind, Guid SectionId, string SectionPath, IReadOnlyList<string> Categories,
+    string PressId);
 
 /// <summary>
 /// Checks a moderator's choices before anything is saved, so a project is not made that Content or the workflow could never
@@ -22,6 +23,7 @@ public sealed class ProjectChoices(IPostKinds kinds, IContentPosts content, IUni
 {
     private IReadOnlyList<PostKindInfo>? _kinds;
     private Dictionary<string, string>? _presses;
+    private readonly Dictionary<(string Press, Guid Section), TimeSpan> _times = [];
     private readonly Dictionary<Guid, UnitInfo?> _units = [];
 
     /// <summary>
@@ -56,13 +58,31 @@ public sealed class ProjectChoices(IPostKinds kinds, IContentPosts content, IUni
             if (wanted.Select(c => _presses[c]).Distinct(StringComparer.Ordinal).Count() > 1)
                 return Bad($"{at}.categories", "A post's categories are all of one press.");
 
-            return new ProjectChoice(kind, unit.Id, unit.Path, wanted);
+            return new ProjectChoice(kind, unit.Id, unit.Path, wanted, _presses[wanted[0]]);
         }
         catch (Exception e) when (e is PostKindsUnavailableException or UnitLookupUnavailableException or ContentUnavailableException
                                       or ContentRefusedException)
         {
             log.LogWarning(e, "A moderator's choice could not be checked: {Reason}", e.Message);
             return Result<ProjectChoice>.Unavailable($"The choice could not be checked ({e.Message}); try again later.");
+        }
+    }
+
+    /// <summary>How long a post of this choice gets, from approval: Content's processing time. 503 when it cannot say.</summary>
+    public async Task<Result<TimeSpan>> ProcessingTimeAsync(ProjectChoice choice, CancellationToken ct)
+    {
+        var key = (choice.PressId, choice.SectionId);
+        if (_times.TryGetValue(key, out var known)) return known;
+        try
+        {
+            var minutes = await content.ProcessingMinutesAsync(choice.PressId, choice.SectionId, ct);
+            if (minutes <= 0) throw new ContentUnavailableException("Content's processing time is not a length of time");
+            return _times[key] = TimeSpan.FromMinutes(minutes);
+        }
+        catch (Exception e) when (e is ContentUnavailableException or ContentRefusedException)
+        {
+            log.LogWarning(e, "The processing time of press {Press} could not be read: {Reason}", choice.PressId, e.Message);
+            return Result<TimeSpan>.Unavailable($"Content did not say how long the post gets ({e.Message}); try again later.");
         }
     }
 

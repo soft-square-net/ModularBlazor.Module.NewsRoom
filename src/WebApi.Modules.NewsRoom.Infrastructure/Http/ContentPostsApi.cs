@@ -22,6 +22,9 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
 
     public const string CategoriesPath = "/api/content/categories";
     public const string PostsPath = "/api/content/posts";
+    public const string ProcessingTimePath = "/api/content/processing-times/resolve";
+
+    private sealed record ProcessingTimeWire(int Minutes);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -39,6 +42,10 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
         var found = await SendAsync<List<CategoryWire>>(HttpMethod.Get, CategoriesPath, null, ct);
         return [.. found.Where(c => c is { Id.Length: > 0, PressId: not null }).Select(c => new ContentCategory(c.Id!, c.PressId!))];
     }
+
+    public async Task<int> ProcessingMinutesAsync(string pressId, Guid sectionId, CancellationToken ct) =>
+        (await SendAsync<ProcessingTimeWire>(HttpMethod.Get,
+            $"{ProcessingTimePath}?pressId={Uri.EscapeDataString(pressId)}&unitId={sectionId}", null, ct)).Minutes;
 
     public async Task<ContentPost> CreateAsync(NewDraft draft, string idempotencyKey, CancellationToken ct)
     {

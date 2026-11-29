@@ -11,6 +11,7 @@ using soft.square.net.Shifts.Contracts;
 using soft.square.net.WebApi.Contracts.WorkItems;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.BindingAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.RoutingAggregate;
+using soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
 using soft.square.net.WebApi.Modules.NewsRoom.Core.Workload;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases;
 using soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workload;
@@ -38,6 +39,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.MigrationTests;
 /// its concurrency token, and every project query translates;</item>
 /// <item>bindings, routing rules and the workload read model round-trip with their longest values, their queries translate
 /// and their unique indexes hold;</item>
+/// <item>listed workflows round-trip with their longest values, and a post and a default are each unique;</item>
+/// <item>upgrading data from before the workflow list keys each project's post and converts the post bindings into
+/// entries that wait for a check;</item>
 /// <item>every Down runs, and every Up again.</item>
 /// </list>
 /// Without Docker the database test is skipped.
@@ -143,6 +147,8 @@ public abstract class MigrationHarness
         await ProjectsAsync(connection, id, units, path, categories, note);
         await BindingsAndRulesAsync(connection, units, path);
         await WorkloadAsync(connection, units, path);
+        await PostWorkflowsAsync(connection, id, units, path);
+        await UpgradeToPostWorkflowsAsync(connection, id, units, path);
 
         await using (var context = Context(connection))
         {
@@ -150,6 +156,124 @@ public abstract class MigrationHarness
             (await context.Database.GetAppliedMigrationsAsync(Ct)).ShouldBeEmpty();
             await context.Database.MigrateAsync(Ct);
             (await context.Database.GetPendingMigrationsAsync(Ct)).ShouldBeEmpty();
+        }
+    }
+
+    private async Task PostWorkflowsAsync(string connection, int proposalId, Guid[] units, string path)
+    {
+        // A binding's kind may be longer than a project's, so an entry's may too.
+        var longKind = new string('l', PostWorkflow.PostKindMaxLength);
+        var kind = new string('w', PostProject.PostKindMaxLength);
+        var press = new string('p', PostWorkflow.PressIdMaxLength);
+        var definition = new string('d', PostWorkflow.DefinitionIdMaxLength);
+        var name = new string('م', PostWorkflow.NameMaxLength);
+        var ends = Now.AddDays(2);
+        Guid planned;
+
+        await using (var context = Context(connection))
+        {
+            var entry = PostWorkflow.Create(kind, press, definition, 7, name, name, "desk", Now);
+            entry.MakeDefault("acme", "desk", Now);
+            var system = PostWorkflow.Create(kind, null, definition, 7, name, null, "desk", Now);
+            system.MakeDefault("acme", "desk", Now);
+            context.Add(PostWorkflow.Create(longKind, press, definition, 1, name, null, "desk", Now));
+            context.AddRange(entry, system);
+            await context.SaveChangesAsync(Ct);
+
+            var proposal = await context.Proposals.WithSpecification(new ProposalByIdSpec(proposalId)).SingleAsync(Ct);
+            var project = PostProject.Approve(proposal, kind, units[^1], path, ["politics"], "desk", null, Now,
+                new ProjectPlan(press, new ChosenWorkflow(entry.Id, definition, 7, name, name, false), ends));
+            context.Add(project);
+            await context.SaveChangesAsync(Ct);
+            planned = project.Id;
+        }
+        await using (var context = Context(connection))
+        {
+            var project = await context.Projects.AsNoTracking().SingleAsync(p => p.Id == planned, Ct);
+            project.PressId.ShouldBe(press);
+            project.WorkflowDefinitionId.ShouldBe(definition);
+            project.WorkflowDefinitionVersion.ShouldBe(7);
+            project.WorkflowName.ShouldBe(name);
+            project.WorkflowNameAr.ShouldBe(name);
+            project.EndsAt.ShouldBe(ends);
+
+            var listed = await context.PostWorkflows.WithSpecification(new PostWorkflowListSpec(kind)).ToListAsync(Ct);
+            listed.Count.ShouldBe(2);
+            PostWorkflow.DefaultFor(listed, kind, press)!.PressId.ShouldBe(press);
+            (await context.PostWorkflows.WithSpecification(new PostWorkflowsOfKindSpec(kind)).ToListAsync(Ct)).Count.ShouldBe(2);
+            (await context.PostWorkflows.WithSpecification(new PostWorkflowByIdSpec(listed[0].Id)).SingleAsync(Ct)).Name.ShouldBe(name);
+        }
+
+        // A second default of the same kind and scope.
+        await using (var context = Context(connection))
+        {
+            var second = PostWorkflow.Create(kind, press, "another", 1, "Another", null, "desk", Now);
+            second.MakeDefault("acme", "desk", Now);
+            context.Add(second);
+            await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
+        }
+        // A second project of the post that project 42 already is the draft of; projects without a post share no key.
+        await using (var context = Context(connection))
+        {
+            var project = await context.Projects.SingleAsync(p => p.Id == planned, Ct);
+            project.AttachDraft(42, "pub", Now);
+            await Should.ThrowAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
+        }
+    }
+
+    /// <summary>
+    /// Takes the database back to before the workflow list, with the bindings and projects written so far, adds a second
+    /// project of one post (nothing refused that then), and upgrades again.
+    /// </summary>
+    private async Task UpgradeToPostWorkflowsAsync(string connection, int proposalId, Guid[] units, string path)
+    {
+        Guid older, younger;
+        await using (var context = Context(connection))
+        {
+            var proposal = await context.Proposals.WithSpecification(new ProposalByIdSpec(proposalId)).SingleAsync(Ct);
+            var first = PostProject.Approve(proposal, "post.news", units[^1], path, ["politics"], "desk", null, Now.AddHours(-2));
+            var second = PostProject.Approve(proposal, "post.news", units[^1], path, ["politics"], "desk", null, Now.AddHours(-1));
+            first.AttachDraft(77, "pub-77", Now);
+            second.AttachDraft(77, "pub-77", Now);
+            context.AddRange(first, second);
+            context.Entry(first).Property(p => p.PostKey).CurrentValue = null;
+            context.Entry(second).Property(p => p.PostKey).CurrentValue = null;
+
+            context.AddRange(
+                WorkflowBinding.Create(BindingKind.Post, "post.photo", units[1], path, "photo", 3, "chief", Now),
+                // The same workflow in another unit is one entry; without a version it is another.
+                WorkflowBinding.Create(BindingKind.Post, "post.photo", units[2], path, "photo", 3, "chief", Now),
+                WorkflowBinding.Create(BindingKind.Post, "post.photo", units[3], path, "photo", null, "chief", Now),
+                WorkflowBinding.Create(BindingKind.Content, "block.photo", units[1], path, "block", 1, "chief", Now));
+            await context.SaveChangesAsync(Ct);
+            (older, younger) = (first.Id, second.Id);
+        }
+
+        await using (var context = Context(connection))
+        {
+            var all = context.Database.GetMigrations().ToList();
+            var at = all.FindIndex(m => m.EndsWith("_PostWorkflows", StringComparison.Ordinal));
+            at.ShouldBeGreaterThan(0);
+            await context.GetService<IMigrator>().MigrateAsync(all[at - 1], Ct);
+            await context.Database.MigrateAsync(Ct);
+        }
+
+        await using (var context = Context(connection))
+        {
+            var projects = await context.Projects.AsNoTracking().ToListAsync(Ct);
+            projects.Single(p => p.Id == older).PostKey.ShouldBe(PostProject.KeyOfPost("acme", 77));
+            projects.Single(p => p.Id == younger).PostKey.ShouldBeNull();
+            projects.ShouldContain(p => p.PostKey == PostProject.KeyOfPost("acme", 42));
+            projects.ShouldAllBe(p => p.PressId == null);
+
+            var converted = await context.PostWorkflows.AsNoTracking().ToListAsync(Ct);
+            converted.ShouldAllBe(w => w.PressId == PostWorkflow.SystemPress && w.NeedsReview && !w.Choosable && !w.IsDefault
+                                       && w.TenantId == "acme" && w.Name == w.DefinitionId && w.Version == 1);
+            var bound = (await context.Bindings.AsNoTracking().Where(b => b.KindType == BindingKind.Post).ToListAsync(Ct))
+                .Select(b => (b.Kind, b.DefinitionId, b.DefinitionVersion)).Distinct().ToList();
+            converted.Select(w => (w.PostKind, w.DefinitionId, w.DefinitionVersion)).ShouldBe(bound, ignoreOrder: true);
+            converted.Where(w => w.PostKind == "post.photo").Select(w => w.DefinitionVersion).ShouldBe([3, null], ignoreOrder: true);
+            converted.ShouldNotContain(w => w.PostKind == "block.photo");
         }
     }
 
