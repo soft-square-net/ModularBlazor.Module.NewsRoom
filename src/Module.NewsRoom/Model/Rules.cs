@@ -117,6 +117,18 @@ public static class ProposalPaths
 /// <summary>What the pages offer on a post project. Project moderators moderate the <b>proposal's</b> unit.</summary>
 public sealed record ProjectActions(bool CanFix, bool CanKill, bool CanDraft, bool CanAbandonEarlier)
 {
+    /// <summary>
+    /// Whether the project still waits for a workflow to report on it: approved, with its draft post, and bound to one.
+    /// </summary>
+    public static bool AwaitsWorkflow(string state, bool hasPost, string? setupError) =>
+        state == "Approved" && hasPost && setupError is null;
+
+    /// <summary>
+    /// Whether the project page, refused a project (403, or 404 for one the reader may not see), says where the reader's
+    /// work is instead: "My work" links every member of a project's unit to that page, with or without the right to read it.
+    /// </summary>
+    public static bool IsClosedToReader(int status) => status is 403 or 404;
+
     public static ProjectActions For(string state, bool hasPost, bool draftPending, string proposalUnitPath, Access access)
     {
         var moderator = access.On(Perms.Moderate, proposalUnitPath);

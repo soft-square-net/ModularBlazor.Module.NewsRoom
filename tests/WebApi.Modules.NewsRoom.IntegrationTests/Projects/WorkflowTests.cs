@@ -145,6 +145,71 @@ public sealed class WorkflowTests : IDisposable
         (await _world.OutboxAsync(NewsRoomEventTypes.ProjectBindingAvailable)).Count.ShouldBe(1);
     }
 
+    private Task<Result<ProjectDto>> AskAsync(Guid project, string user) =>
+        AsAsync(user, r => new AskForWorkflowHandler(r.Projects, r.Bindings, r.Access, r.ProposalAccess,
+            NewsRoomContexts.EventsFor(r.Db), r.Saves, r.Views, NullLogger<AskForWorkflowHandler>.Instance)
+            .Handle(new AskForWorkflowCommand(project), Ct));
+
+    private async Task<int> AnnouncedAsync() => (await _world.OutboxAsync(NewsRoomEventTypes.ProjectBindingAvailable)).Count;
+
+    [Fact]
+    public async Task TheWorkflowOfAnApprovedProjectCanBeAskedForAgain()
+    {
+        _world.Grant("chief", NewsRoomPermissions.Moderate);
+        var project = await _world.ProjectAsync();
+        (await AskAsync(project.Id, "chief")).Status.ShouldBe(ResultStatus.Conflict); // nothing is bound
+        (await AnnouncedAsync()).ShouldBe(0);
+        await BindAsync(Department, "news"); // announces it once; say the workflow service gave up on that
+        (await AnnouncedAsync()).ShouldBe(1);
+
+        var asked = (await AskAsync(project.Id, "chief")).Value;
+
+        asked.State.ShouldBe("Approved");
+        asked.Version.ShouldBe(project.Version);
+        (await AnnouncedAsync()).ShouldBe(2);
+        var last = (await _world.OutboxAsync(NewsRoomEventTypes.ProjectBindingAvailable))[^1];
+        last.Subject.ShouldBe(NewsRoomEventTypes.ProjectSubject(project.Id));
+        last.UnitPath.ShouldBe(PathOf(Politics));
+        var data = last.DataAs<ProjectApproved>();
+        data.ProjectId.ShouldBe(project.Id);
+        data.PostId.ShouldBe(project.PostId!.Value);
+        data.ApprovalNumber.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task OnlyWhoManagesTheBindingThatAppliesAsksForTheWorkflow()
+    {
+        var project = await _world.ProjectAsync();
+        await BindAsync(Department, "news");
+        // Manages only the Section, below the binding that applies; reads the project as a moderator.
+        _world.Grant("section", NewsRoomPermissions.Manage, $"unit:{Politics:N}");
+        _world.Grant("section", NewsRoomPermissions.Moderate);
+
+        (await AskAsync(project.Id, "section")).Status.ShouldBe(ResultStatus.Forbidden);
+        (await AskAsync(project.Id, "moderator")).Status.ShouldBe(ResultStatus.Forbidden);
+        // Manages the bindings but may not read the project: asking shows nothing of it.
+        (await AskAsync(project.Id, "chief")).Status.ShouldBe(ResultStatus.NotFound);
+        (await AnnouncedAsync()).ShouldBe(1);
+
+        await BindAsync(Politics, "politics-news"); // now their own unit's binding applies
+        (await AskAsync(project.Id, "section")).IsSuccess.ShouldBeTrue();
+        (await AnnouncedAsync()).ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task AProjectAWorkflowReportedOnIsNotAskedFor()
+    {
+        _world.Grant("chief", NewsRoomPermissions.Moderate);
+        var project = await _world.ProjectAsync();
+        await BindAsync(Department, "news");
+        (await AsAsync("elsa", r => new ReportProjectStateHandler(r.Projects, r.Access, r.Saves, r.Views, _world.Clock)
+            .Handle(new ReportProjectStateCommand(project.Id, "InProduction", 1, null), Ct))).IsSuccess.ShouldBeTrue();
+
+        (await AskAsync(project.Id, "chief")).Status.ShouldBe(ResultStatus.Conflict);
+
+        (await AnnouncedAsync()).ShouldBe(1);
+    }
+
     [Fact]
     public async Task AUnitMoveUnderABindingAnnouncesTheProjectsAndRebasesTheBindings()
     {

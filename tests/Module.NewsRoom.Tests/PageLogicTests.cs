@@ -121,6 +121,25 @@ public class PageLogicTests
             .ShouldBe(new ProjectActions(false, false, false, false));
     }
 
+    [Theory]
+    [InlineData("Approved", true, null, true)]
+    [InlineData("Approved", true, "No workflow is bound", false)] // the setup error says what to do
+    [InlineData("Approved", false, null, false)] // the draft comes first
+    [InlineData("InProduction", true, null, false)]
+    [InlineData("ReadyForDesk", true, null, false)]
+    public void A_project_waits_for_its_workflow_only_while_approved_with_a_post_and_a_binding(
+        string state, bool post, string? setupError, bool waits) =>
+        ProjectActions.AwaitsWorkflow(state, post, setupError).ShouldBe(waits);
+
+    [Theory]
+    [InlineData(403, true)]
+    [InlineData(404, true)]
+    [InlineData(401, false)]
+    [InlineData(500, false)]
+    [InlineData(503, false)]
+    public void A_refused_project_says_where_the_work_is_and_a_failure_stays_an_error(int status, bool closed) =>
+        ProjectActions.IsClosedToReader(status).ShouldBe(closed);
+
     [Fact]
     public void A_post_s_categories_are_of_one_press_with_the_primary_first()
     {

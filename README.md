@@ -161,6 +161,18 @@ so (worked out on every read, never for a final project), and `GET /projects/{id
 approved project with a draft post gains a binding (one is created, or its unit moves under one), NewsRoom publishes
 `newsroom.project-binding-available.v1`, so the workflow can still start.
 
+**When the workflow did not start.** `project-approved` is published once. The platform delivers an event a few times
+(by default 5, 5 seconds apart) and then keeps it as a **dead letter**. So a workflow service that was set up wrongly at
+the time (for Module.Elsa: no identity or platform address) never hears of the project again, even after it is repaired.
+NewsRoom cannot tell: the binding exists, so there is no setup error, and the project just stays `Approved`. The project
+page then offers **Ask for the workflow again** (`POST /projects/{id}/workflow/ask`), which publishes
+`project-binding-available` for that one project. It is for holders of `newsroom.manage` on the unit of the binding that
+applies (they could get the same by removing the binding and adding it again) who may also read the project. Asking
+twice is safe: Module.Elsa starts one workflow per tenant and project, under a lock, and leaves a project that has one
+alone. If the settings are still wrong, the event is given up on again and nothing changes. A platform administrator can
+instead replay the workflow module's dead letters (`POST /api/admin/integration/dead-letters/elsa/replay`) while the
+broker still has them.
+
 A **routing rule** says which unit makes a content kind (`*`: any kind): a specific unit, or a unit with a tag. The
 kind's own rules are tried before the `*` ones, each group by `order`, then by id. A tag rule takes the first tagged unit,
 by path, that serves one of the content's categories. Linked tenants are not supported yet. Routing rules are the
@@ -178,6 +190,7 @@ serves none of them), so a client can check any chosen Section for a workflow.
 | `DELETE /bindings/{id}?version=` | `newsroom.manage` on the unit | Unbind |
 | `GET /bindings/resolve?kindType=&kind=&unitId=` | `newsroom.workflow` or `newsroom.manage` | What applies on a unit; 409 when nothing |
 | `GET /projects/{id}/workflow` | any signed-in user who may see the project | Its main workflow; 409 when nothing |
+| `POST /projects/{id}/workflow/ask` | `newsroom.manage` on the unit of the binding that applies, for a project the caller may see | Ask again for the workflow of an `Approved` project with a draft; 409 otherwise |
 | `GET /routing-rules`, `POST /routing-rules`, `PUT /routing-rules/{id}`, `DELETE /routing-rules/{id}?version=` | `newsroom.manage` tenant-wide | Manage the rules `{ contentKind, unitId or unitTag, order }` |
 | `POST /routing/route` `{ contentKind, categories }` | `newsroom.workflow` or `newsroom.manage` | `{ unitId, unitPath, ruleId }`, all null when no rule leads to a unit |
 | `GET /sections/suggestions?categories=&postKind=&sectionId=` | `newsroom.moderate` | The Sections that could produce it |
@@ -300,6 +313,13 @@ NewsRoom never deletes a project (a killed one stays, as a closed item), so it p
 A project is assigned to its Section, a unit. The platform's preview.9 lists unit items in nobody's My work; showing
 them to the unit's members is the platform's job and needs no change here. There is no backfill: My work lists a project
 from the first event it hears after both run.
+
+My work builds one address per type, the same for everyone, and a unit item is listed for every member of the unit,
+whatever their permissions. A project's page therefore tells a reader who may not read the project (the desk or a
+reviewer without a NewsRoom permission) where their work is, with a link to Contents, instead of only refusing. It shows
+nothing of the project and does not read the post: Contents lists what that reader's own rights cover. It cannot link
+to the post itself, because that would mean showing something of a project the reader may not read. `ReadyForDesk` says
+that the contents are accepted; the post may still be a draft that its owner has to submit and a reviewer to approve.
 
 NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1`, `content.post-categories-changed.v1`,
 `content.content-deleted.v1`, `content.content-archived.v1`, `shifts.published/updated/cancelled/checked-in/checked-out/ended/section-moved.v1`,
