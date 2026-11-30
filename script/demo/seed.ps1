@@ -8,10 +8,12 @@ function Ok($r, [string] $what) { if ($r.Status -ge 300) { throw "$what failed: 
 $Central = $Gateway + 'api/organization/'
 $Cats = @{ local = '7b0f3f6e-0c1a-4a52-9d8e-1f0000000001'; econ = '7b0f3f6e-0c1a-4a52-9d8e-1f0000000002'; sport = '7b0f3f6e-0c1a-4a52-9d8e-1f0000000003' }
 $PressId = '7b0f3f6e-0c1a-4a52-9d8e-1f00000000a0'
+$SportPressId = '7b0f3f6e-0c1a-4a52-9d8e-1f00000000a1'
+$CatPress = @{ local = $PressId; econ = $PressId; sport = $SportPressId }
 $PostKind = 'post.story'
 
 Step 'Waiting for the modules'
-$who = [ordered]@{ admin = 'Acme Admin'; editor = 'Erin Edwards'; moderator = 'Mona Haddad'; reporter = 'Rami Saleh'; writer = 'Wafa Karim'; manager = 'Magdi Nasser'; desk = 'Dina Farouk'; member = 'Maged Adel' }
+$who = [ordered]@{ admin = 'Acme Admin'; editor = 'Erin Edwards'; moderator = 'Mona Haddad'; reporter = 'Rami Saleh'; writer = 'Wafa Karim'; manager = 'Magdi Nasser'; desk = 'Dina Farouk'; member = 'Maged Adel'; reviewer = 'Rana Aziz'; sportlead = 'Samir Nabil' }
 $subs = [ordered]@{}
 foreach ($k in $who.Keys) {
     $t = Wait-Until { Token $k } "$k to sign in"
@@ -38,12 +40,14 @@ $sector = Unit $org.rootUnitId 'sector' $Data.units.sector
 $department = Unit $sector.id 'department' $Data.units.department
 $local = Unit $department.id 'section' $Data.units.local $Cats.local
 $econ = Unit $department.id 'section' $Data.units.econ $Cats.econ
+$sport = Unit $department.id 'section' $Data.sportUnit $Cats.sport
 $planning = (Org POST "$orgPath/positions" @{ key = 'planning-moderator'; nameEn = $Data.planningPosition.en; nameAr = $Data.planningPosition.ar; permissions = @('org.read', 'newsroom.moderate', 'newsroom.projects') }).Json
 $managerPosition = @((Org GET "$orgPath/positions").Json) | Where-Object key -eq 'manager'
 $places = [ordered]@{
     admin = @(, @($local, $null)); editor = @(@($local, $null), @($econ, $null)); moderator = @(, @($department, $planning))
-    reporter = @(@($local, $null), @($econ, $null)); writer = @(@($local, $null), @($econ, $null)); manager = @(, @($local, $managerPosition))
+    reporter = @(@($local, $null), @($econ, $null), @($sport, $null)); writer = @(@($local, $null), @($econ, $null)); manager = @(, @($local, $managerPosition))
     desk = @(@($local, $null), @($econ, $null)); member = @(, @($local, $null))
+    reviewer = @(, @($local, $null)); sportlead = @(, @($sport, $managerPosition))
 }
 foreach ($k in $places.Keys) {
     $person = (Org POST "$orgPath/persons" @{ issuer = $issuer; subject = $subs[$k]; displayName = $who[$k] }).Json
@@ -56,13 +60,14 @@ foreach ($k in $places.Keys) {
     }
 }
 Org POST "$orgPath/seeds" @{ rootUnitId = $department.id; deploymentId = 'newsroomdemo'; tenantId = 'acme'; name = $Data.organization.en; hosts = @('acme.localhost'); databaseServer = 'tenant-data'; databaseName = 'tenant-acme' } | Out-Null
-Wait-Until { $r = Api GET 'organization/local/units'; $r.Status -eq 200 -and @($r.Json | Where-Object id -eq $econ.id).Count -gt 0 } 'the units to reach the tenant' 240 | Out-Null
+Wait-Until { $r = Api GET 'organization/local/units'; $r.Status -eq 200 -and @($r.Json | Where-Object { $_.id -in $econ.id, $sport.id }).Count -eq 2 } 'the units to reach the tenant' 240 | Out-Null
 
-Step 'Press, categories and content types'
+Step 'Presses, categories and content types'
 Ok (Api POST 'content/presses' @{ id = $PressId; name = $Data.press }) 'press' | Out-Null
+Ok (Api POST 'content/presses' @{ id = $SportPressId; name = $Data.sportPress }) 'sport press' | Out-Null
 foreach ($key in 'local', 'econ', 'sport') {
     $c = $Data.categories.$key
-    Ok (Api POST 'content/categories' @{ id = $Cats[$key]; pressId = $PressId; name = $c.en; nameEn = $c.en; nameAr = $c.ar }) "category $key" | Out-Null
+    Ok (Api POST 'content/categories' @{ id = $Cats[$key]; pressId = $CatPress[$key]; name = $c.en; nameEn = $c.en; nameAr = $c.ar }) "category $key" | Out-Null
 }
 Ok (Api POST 'dynamicfields/catalog/starter-fields/install' @{ keys = @('post.news') }) 'starter fields' | Out-Null
 $proposal = Get-Content (Join-Path $root 'Module.NewsRoom\docs\proposal.default.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -79,14 +84,46 @@ foreach ($p in 'content.unit.assign', 'content.publish', 'shifts.view', 'newsroo
     Ok (Api POST 'identity/grants' @{ userId = 'elsa-workflows'; permission = $p; scope = 'tenant' }) "workflow grant $p" | Out-Null
 }
 Ok (Api POST 'shifts/roles' @{ key = 'writer'; nameEn = 'Writer'; nameAr = ([string]::Join('', [char[]](0x643, 0x627, 0x62A, 0x628))); permissions = @('content.author'); isLead = $false }) 'writer role' | Out-Null
+# The role that reviews in the run workflows: their "Assign a reviewer" step asks for a shift role "reviewer".
+Ok (Api POST 'shifts/roles' @{ key = 'reviewer'; nameEn = $Data.reviewerRole.en; nameAr = $Data.reviewerRole.ar; permissions = @('content.review'); isLead = $false }) 'reviewer role' | Out-Null
+# The sport desk's head: workflow and NewsRoom rights for the sport press only.
+foreach ($p in 'workflow.view', 'workflow.design', 'workflow.run', 'newsroom.manage') {
+    Ok (Api POST 'identity/grants' @{ userId = $subs.sportlead; permission = $p; scope = "press:$SportPressId" }) "sport press grant $p" | Out-Null
+}
+# Content shows a post's run timeline and diagram only to someone who may see the post, and a workflow grant is no
+# Content right. content.return is the smallest seeing right step 4c was checked with; for the sport press only.
+Ok (Api POST 'identity/grants' @{ userId = $subs.sportlead; permission = 'content.return'; scope = "press:$SportPressId" }) 'sport press post right' | Out-Null
 # Open bug: the Manager position alone cannot plan shifts.
 Ok (Api POST 'identity/grants' @{ userId = $subs.manager; permission = 'org.read'; scope = 'tenant' }) 'manager grant' | Out-Null
 # Open bug: "My shifts" needs shifts.view before anyone can check in from the screen.
-foreach ($k in 'writer', 'editor', 'desk') { Ok (Api POST 'identity/grants' @{ userId = $subs[$k]; permission = 'shifts.view'; scope = 'tenant' }) "shifts.view for $k" | Out-Null }
+foreach ($k in 'writer', 'editor', 'desk', 'reviewer') { Ok (Api POST 'identity/grants' @{ userId = $subs[$k]; permission = 'shifts.view'; scope = 'tenant' }) "shifts.view for $k" | Out-Null }
 Ok (Api POST 'newsroom/routing-rules' @{ contentKind = 'block.text'; unitId = $local.id }) 'routing rule' | Out-Null
-Ok (Api POST 'newsroom/bindings' @{ kindType = 'post'; kind = $PostKind; unitId = $local.id; definitionId = 'newsroom-post' }) 'workflow binding' | Out-Null
 
-$state = [pscustomobject]@{ org = $org.id; local = $local.id; econ = $econ.id; postKind = $PostKind; subs = $subs; seeded = $false }
+Step 'Processing times (a section''s own time wins over its press''s)'
+Ok (Api PUT "content/presses/$PressId/processing-time" @{ minutes = 2880 }) 'press processing time' | Out-Null
+Ok (Api PUT "content/presses/$SportPressId/processing-time" @{ minutes = 720 }) 'sport press processing time' | Out-Null
+# Each section's time is set by that section's manager. The sport desk's one minute makes an overdue task to look at.
+Ok (Api PUT "content/presses/$PressId/sections/$($local.id)/processing-time" @{ minutes = 4320 } -as manager) 'local section processing time' | Out-Null
+Ok (Api PUT "content/presses/$SportPressId/sections/$($sport.id)/processing-time" @{ minutes = 1 } -as sportlead) 'sport section processing time' | Out-Null
+
+Step 'Workflows each press can choose at approval'
+# The sport press's own workflow: a copy of the shipped one, labelled for that press.
+$shippedFile = Join-Path $root 'Module.Elsa\src\WebApi.Modules.Elsa.Infrastructure\Shipped\Workflows\newsroom-run-post-v1.json'
+$shipped = Get-Content $shippedFile -Raw -Encoding UTF8 | ConvertFrom-Json
+$copy = @{ definitionId = 'sport-run-post'; name = 'Sport post (decisions)'; root = $shipped.root; customProperties = @{ 'softsquare.press' = $SportPressId } }
+Ok (Api POST 'elsa/elsa/api/workflow-definitions' @{ model = $copy; publish = $true }) 'sport press workflow' | Out-Null
+function Add-PostWorkflow($key, $definition, [int] $version, $pressId, [bool] $isDefault) {
+    $name = $Data.workflows.$key
+    $body = @{ postKind = $PostKind; pressId = $pressId; definitionId = $definition; definitionVersion = $version; name = $name.en; nameAr = $name.ar; isDefault = $isDefault }
+    return (Ok (Api POST 'newsroom/post-workflows' $body) "post workflow $key").Json.id
+}
+$workflows = @{
+    classic   = Add-PostWorkflow 'classic' 'newsroom-post' 2 $null $true                 # for every press
+    decisions = Add-PostWorkflow 'decisions' 'newsroom-run-post' 1 $PressId $true        # Harbor City News only
+    sport     = Add-PostWorkflow 'sport' 'sport-run-post' 1 $SportPressId $true          # Harbor Sport only
+}
+
+$state = [pscustomobject]@{ org = $org.id; local = $local.id; econ = $econ.id; sport = $sport.id; press = $PressId; sportPress = $SportPressId; postKind = $PostKind; subs = $subs; seeded = $false }
 $state | ConvertTo-Json -Depth 6 | Set-Content $statePath -Encoding UTF8
 Step 'The team goes on shift'
 & (Join-Path $PSScriptRoot 'shift.ps1')
@@ -152,8 +189,9 @@ foreach ($story in $Data.public) {
 
 Step 'Newsroom work at every stage'
 function New-Proposal($item) {
-    $unit = if ($item.category -eq 'econ') { $econ.id } else { $local.id }
-    $r = Ok (Api POST 'newsroom/proposals' @{ unitId = $unit; values = @{ title = $item.title; body = $item.body }; suggestedCategories = @($Cats[$item.category]) } -as reporter) "proposal $($item.title)"
+    $category = if ($item.category) { $item.category } else { 'local' }
+    $unit = @{ local = $local.id; econ = $econ.id; sport = $sport.id }[$category]
+    $r = Ok (Api POST 'newsroom/proposals' @{ unitId = $unit; values = @{ title = $item.title; body = $item.body }; suggestedCategories = @($Cats[$category]) } -as reporter) "proposal $($item.title)"
     return (Ok (Api POST "newsroom/proposals/$($r.Json.id)/submit" @{ version = $r.Json.version } -as reporter) 'submit proposal').Json
 }
 function Get-Project([string] $title) { @((Ok (Api GET 'newsroom/projects?pageSize=50') 'projects').Json.items) | Where-Object title -eq $title | Select-Object -First 1 }
@@ -165,16 +203,24 @@ function Invoke-Item($id, [string] $action, [string] $as) {
     $now = Get-Item2 $id 'desk'
     Ok (Api POST "content/contents/$id/act" @{ action = $action; version = $now.version } -as $as) "$action content" | Out-Null
 }
+function Approve-Proposal($proposal, [string] $category, $sectionId, [int] $workflowId) {
+    $fresh = (Ok (Api GET "newsroom/proposals/$($proposal.id)" -as moderator) 'read proposal').Json
+    $line = @{ postKind = $PostKind; sectionId = $sectionId; categories = @($Cats[$category]); workflowId = $workflowId }
+    Ok (Api POST "newsroom/proposals/$($proposal.id)/approve" @{ version = $fresh.version; projects = @($line) } -as moderator) 'approve proposal' | Out-Null
+}
+function Wait-DraftPost([string] $title) { (Wait-Until { $x = Get-Project $title; if ($x.postId) { $x } } 'the draft post') }
+function Add-Content2([int] $postId, [string] $category, [string] $body) {
+    $text = @{ nodeId = 'text1'; postKind = 'block.text'; schemaId = 'block.text'; schemaVersion = 1; content = @{ text = $body }; style = @{}; children = @() }
+    return (Ok (Api POST 'content/contents' @{ categoryId = $Cats[$category]; values = $text; postId = $postId; postVersion = (Get-Post $postId).version } -as moderator) 'content item').Json
+}
 $projects = @()
 foreach ($item in $Data.newsroom) {
     Write-Host "  $($item.title) -> $($item.key)"
     $p = New-Proposal $item
-    $fresh = (Ok (Api GET "newsroom/proposals/$($p.id)" -as moderator) 'read proposal').Json
-    Ok (Api POST "newsroom/proposals/$($p.id)/approve" @{ version = $fresh.version; projects = @(@{ postKind = $PostKind; sectionId = $local.id; categories = @($Cats[$item.category]) }) } -as moderator) 'approve proposal' | Out-Null
+    Approve-Proposal $p $item.category $local.id $workflows.classic
     $project = Wait-Project $item.title 'InProduction'
-    $postId = (Wait-Until { $x = Get-Project $item.title; if ($x.postId) { $x } } 'the draft post').postId
-    $text = @{ nodeId = 'text1'; postKind = 'block.text'; schemaId = 'block.text'; schemaVersion = 1; content = @{ text = $item.text }; style = @{}; children = @() }
-    $content = (Ok (Api POST 'content/contents' @{ categoryId = $Cats[$item.category]; values = $text; postId = $postId; postVersion = (Get-Post $postId).version } -as moderator) 'content item').Json
+    $postId = (Wait-DraftPost $item.title).postId
+    $content = Add-Content2 $postId $item.category $item.text
     Wait-Until { $c = Get-Item2 $content.id; $c.stage -eq 'assigned' -and $c.assigneeId -eq $subs.writer } 'the workflow to assign the writer' 240 | Out-Null
     $projects += [pscustomobject]@{ key = $item.key; title = $item.title; projectId = $project.id; postId = $postId; contentId = $content.id; publicId = (Get-Post $postId).publicId }
     if ($item.key -eq 'writing') { continue }
@@ -201,10 +247,65 @@ foreach ($item in $Data.newsroom) {
     else { Wait-Project $item.title 'ReadyForDesk' | Out-Null }
 }
 foreach ($item in $Data.queue) { New-Proposal $item | Out-Null; Write-Host "  $($item.title) -> waiting for moderation" }
+$sportQueued = [pscustomobject]@{ category = 'sport'; title = $Data.sportQueue.title; body = $Data.sportQueue.body }
+New-Proposal $sportQueued | Out-Null; Write-Host "  $($sportQueued.title) -> waiting for moderation (Harbor Sport)"
+
+Step 'Workflow runs with decisions'
+# Approved and given their contents while the switch is still off: the runs wait at "File the post", so every content
+# is there before "Produce the contents" looks for them.
+$runs = [ordered]@{}
+foreach ($item in $Data.flows) {
+    Approve-Proposal (New-Proposal $item) 'local' $local.id $workflows.decisions
+    $project = Wait-DraftPost $item.title
+    $content = Add-Content2 $project.postId 'local' $item.text
+    $runs[$item.key] = [pscustomobject]@{ key = $item.key; title = $item.title; projectId = $project.id; postId = $project.postId; contentId = $content.id; publicId = (Get-Post $project.postId).publicId }
+}
+$late = [pscustomobject]@{ category = 'sport'; title = $Data.overdue.title; body = $Data.overdue.body }
+Approve-Proposal (New-Proposal $late) 'sport' $sport.id $workflows.sport
+$project = Wait-DraftPost $late.title
+$runs['overdue'] = [pscustomobject]@{ key = 'overdue'; title = $late.title; projectId = $project.id; postId = $project.postId; contentId = $null; publicId = (Get-Post $project.postId).publicId }
+
+# Content's per-tenant workflow switch is OFF by default, and stays off for every other tenant. This demo turns it on for
+# acme only, because a run workflow waits at its first step while it is off. demo.ps1 switch-off turns it off again.
+Write-Host '  turning the workflow switch ON for acme (development demo only)'
+Ok (Api PUT 'content/workflow-settings' @{ commandsOnly = $true }) 'workflow switch' | Out-Null
+
+function Get-Decision([string] $as, [string] $title) {
+    $r = Api GET 'my-work?take=200' -as $as
+    @($r.Json.items) | Where-Object { $_.item.type -eq 'decision' -and $_.title -like "*$title*" } | Select-Object -First 1
+}
+function Wait-Decision([string] $as, [string] $title) { Wait-Until { Get-Decision $as $title } "a decision task for $as on '$title'" 300 }
+
+foreach ($key in 'locked', 'decision', 'approve') {
+    $run = $runs[$key]
+    Write-Host "  $($run.title) -> $key"
+    Wait-Until { $c = Get-Item2 $run.contentId; $c.stage -eq 'assigned' -and $c.assigneeId -eq $subs.writer } 'the run to give the content to the writer' 300 | Out-Null
+    Invoke-Item $run.contentId 'start' 'writer'
+    if ($key -eq 'locked') {
+        $l = Ok (Api POST "content/contents/$($run.contentId)/lock" @{ postId = $run.postId } -as writer) 'content lock'
+        if (-not $l.Json.applies) { throw "The lock does not apply: $($l.Text)" }
+        $state = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        $state | Add-Member -NotePropertyName locked -NotePropertyValue ([pscustomobject]@{ contentId = $run.contentId; postId = $run.postId }) -Force
+        $state | ConvertTo-Json -Depth 6 | Set-Content $statePath -Encoding UTF8
+        continue
+    }
+    Invoke-Item $run.contentId 'submit' 'writer'
+    Invoke-Item $run.contentId 'review' 'desk'
+    Invoke-Item $run.contentId 'accept' 'desk'
+    $handIn = Wait-Decision 'moderator' $run.title
+    if ($key -eq 'approve') {
+        Ok (Api POST "elsa/decisions/$($handIn.item.id)/answer" @{ choice = 'hand-in' } -as moderator) 'hand in' | Out-Null
+        Wait-Until { $x = Get-Post $run.postId; $x.state -eq 'InReview' -and $x.assigneeId -eq $subs.reviewer } 'the run to assign the reviewer' 300 | Out-Null
+        Wait-Decision 'reviewer' $run.title | Out-Null
+    }
+}
+Write-Host "  $($runs['overdue'].title) -> overdue"
+Wait-Decision 'moderator' $runs['overdue'].title | Out-Null
 
 Step 'Done'
 $state = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json
 $state | Add-Member -NotePropertyName publicStories -NotePropertyValue $publicStories -Force
 $state | Add-Member -NotePropertyName projects -NotePropertyValue $projects -Force
+$state | Add-Member -NotePropertyName runs -NotePropertyValue @($runs.Values) -Force
 $state.seeded = $true
 $state | ConvertTo-Json -Depth 6 | Set-Content $statePath -Encoding UTF8

@@ -10,12 +10,19 @@
     <ReposRoot>$(DEMO_REPOS)</ReposRoot>
     <ReposRoot Condition="'$(ReposRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..</ReposRoot>
   </PropertyGroup>
+  <!-- The Studio file server is a project of its own: keep its sources out of the app host. -->
+  <ItemGroup>
+    <Compile Remove="studio-host\**" />
+    <Content Remove="studio-host\**" />
+    <None Remove="studio-host\**" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="13.6.5" />
     <PackageReference Include="Aspire.Hosting.Yarp" Version="13.6.5" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="studio-host\StudioHost.csproj" />
     <ProjectReference Include="$(ReposRoot)\Platform\src\WebApi\WebApi\WebApi.csproj" />
     <ProjectReference Include="$(ReposRoot)\Platform\src\WebApi\Identity\WebApi.Identity.Server\WebApi.Identity.Server.csproj" />
     <ProjectReference Include="$(ReposRoot)\Platform\src\apps\blazor\ModularBlazor.BlzWebClient\ModularBlazor.BlzWebClient.csproj" />
