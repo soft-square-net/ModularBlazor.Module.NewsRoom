@@ -169,7 +169,7 @@ permissions, and published pictures are served straight to the website.
 ## Known gaps (found while verifying this tour)
 
 - Contents pages show people as user ids, not names: the lock holder, the assignee and the history. They do not look
-  names up yet. NewsRoom's boards show names, also while acting as someone.
+  names up yet (fixed in Module.Content PR #29, not merged). NewsRoom's boards show names, also while acting as someone.
 - Service clients (`elsa-workflows`, `contentdesigner-service`) appear in **Act as** as *Unknown user*.
 - Keywords are stored on the post but not yet written into the public page's markup.
 - Keyword type names stay in English in the Arabic interface.
