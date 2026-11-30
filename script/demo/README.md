@@ -32,7 +32,7 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
   `Module.Shifts`, `Module.DynamicFields`, `Module.Content`, `Module.NewsRoom`, `Module.Storage`,
   `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`, `Module.Keywords` (default branch `master`),
   `Module.Impersonation`. The modules build against the published platform packages; use `Platform` at its latest
-  release tag (`v1.0.0-preview.15` when this was written) for the hosts. `-ReposRoot <folder>` names the folder that holds them; by
+  release tag (`v1.0.0-preview.16` when this was written) for the hosts. `-ReposRoot <folder>` names the folder that holds them; by
   default it is the folder that holds this repository.
 - The ports of the platform's web client settings (identity 5090, gateway 5080 and 5081, client 5070) free.
 - Data from an older demo cannot be upgraded by the script: run `demo.ps1 reset -Force` first. This version keeps its data

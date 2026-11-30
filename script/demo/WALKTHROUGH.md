@@ -90,8 +90,8 @@ As **acme-admin**, open **Organization** (`/organization`).
 
 1. **Act as `writer`**, open **Contents** (`/contents`) or **My work**: the contents assigned to the writer, by stage.
 2. Open *Old bakery becomes a community kitchen*: the writer **holds its lock** (8 hours in this demo). Edit and save.
-3. **Return**, then **act as `desk`** and open the same story: a banner says the story is locked and until when, and the
-   desk cannot edit. A section manager or the tenant admin can force the lock open with a reason (`demo.ps1 unlock`
+3. **Return**, then **act as `desk`** and open the same story: a banner says who holds the lock and until when, and
+   the desk cannot edit. A section manager or the tenant admin can force the lock open with a reason (`demo.ps1 unlock`
    does it as the admin).
 4. Open a published post: its history lists every step, with who did it (and *acted by* when it was done through
    Act as).
@@ -168,8 +168,8 @@ permissions, and published pictures are served straight to the website.
 
 ## Known gaps (found while verifying this tour)
 
-- People without the right to read user names see ids instead of names in a few places: the lock banner's holder, the
-  assignee and the post history. While acting as a moderator, writer or desk you will see these ids.
+- Contents pages show people as user ids, not names: the lock holder, the assignee and the history. They do not look
+  names up yet. NewsRoom's boards show names, also while acting as someone.
 - Service clients (`elsa-workflows`, `contentdesigner-service`) appear in **Act as** as *Unknown user*.
 - Keywords are stored on the post but not yet written into the public page's markup.
 - Keyword type names stay in English in the Arabic interface.
