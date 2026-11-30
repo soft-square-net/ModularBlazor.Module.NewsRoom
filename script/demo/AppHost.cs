@@ -93,6 +93,8 @@ var core = builder.AddProject<Projects.WebApi>("core", launchProfileName: null)
     .WithEnvironment("Modules__Settings__elsa__Elsa__PressFilter", "true")
     // Where the run timeline asks the record's module whether the caller may see the post.
     .WithEnvironment("Runs__RecordCheckBaseUrl", GatewayUrl)
+    // Signed file links (the image editor, inline previews) on the gateway, not on the core host's internal name.
+    .WithEnvironment("Modules__Settings__storage__Storage__PublicBaseUrl", GatewayUrl)
     .WithEnvironment("Auth__Authority", Issuer)
     .WithEnvironment("Auth__Audience", "modular-webapi")
     .WithEnvironment("Cors__AllowedOrigins__0", ClientOrigin)
