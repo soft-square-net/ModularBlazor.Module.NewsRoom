@@ -13,7 +13,8 @@ $settings = @{
         # A content lock ends after 30 minutes without activity by default. Longer here, so the seeded one lasts a demo.
         'Content:Locks:Timeout' = '08:00:00' }
     newsroom        = @{ 'NewsRoom:ApiBaseUrl' = $gw }
-    storage         = @{ 'Storage:Local:Root' = (Join-Path $data 'blobs') }
+    # The on-site bundle (onsite/) runs the host in a container: its files are under /data/blobs there.
+    storage         = @{ 'Storage:Local:Root' = $(if ($env:DEMO_BLOB_ROOT) { $env:DEMO_BLOB_ROOT } else { Join-Path $data 'blobs' }) }
     contentdesigner = @{
         'ContentDesigner:ApiBaseUrl' = $gw; 'ContentDesigner:SiteBaseUrl' = "http://{tenant}.localhost:$env:DEMO_GATEWAY_PORT"
         'ContentDesigner:AssetUrlTemplate' = '/api/storage/public/{tenant}/{id}'

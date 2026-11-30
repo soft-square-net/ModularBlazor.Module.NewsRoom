@@ -1,4 +1,4 @@
-# NewsRoom walkthrough demo
+﻿# NewsRoom walkthrough demo
 
 A local, step-by-step live test of the newsroom with fictional data (Akhbar Al-Mahrousa and Mahrousa Sport): NewsRoom,
 Organization, Shifts, Content, Elsa workflows with Elsa Studio, ContentDesigner, Storage with its file explorer,
@@ -144,6 +144,12 @@ Run `demo.ps1 shift` first if the data is more than a few hours old.
 | `Elsa:PressFilter` | off | **on** | to show press users. **Not approved for production:** whole-tenant holders also read more of runs, web request activities are removed, and Elsa does not check that a press user may see the post itself |
 | Content's workflow switch (per tenant) | off | **on for `acme` only** | run workflows wait at their first step while it is off |
 | `Content:Locks:Timeout` | 30 minutes | 8 hours | so the seeded lock lasts a demo |
+
+## At the customer's site (no network)
+
+[onsite/](onsite/README.md) packs this demo for a laptop with Docker Desktop and no network: the hosts as images, the
+seeded data as a snapshot, and `onsite.ps1 start | shift | unlock | stop | reset -Force`. Make the bundle with
+`onsite/make-bundle.ps1` on the build machine.
 
 ## More
 

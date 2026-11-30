@@ -10,11 +10,11 @@
     <ReposRoot>$(DEMO_REPOS)</ReposRoot>
     <ReposRoot Condition="'$(ReposRoot)' == ''">$(MSBuildThisFileDirectory)..\..\..</ReposRoot>
   </PropertyGroup>
-  <!-- The Studio file server is a project of its own: keep its sources out of the app host. -->
+  <!-- The Studio file server and the on-site gateway are projects of their own: keep their sources out of the app host. -->
   <ItemGroup>
-    <Compile Remove="studio-host\**" />
-    <Content Remove="studio-host\**" />
-    <None Remove="studio-host\**" />
+    <Compile Remove="studio-host\**;onsite\**" />
+    <Content Remove="studio-host\**;onsite\**" />
+    <None Remove="studio-host\**;onsite\**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />

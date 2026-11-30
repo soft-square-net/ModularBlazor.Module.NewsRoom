@@ -1,0 +1,261 @@
+# On-site NewsRoom demo (DEVELOPMENT ONLY, a laptop with no network): the services of ../AppHost.cs as containers.
+# They all share one network namespace (the "pod" service), so http://localhost:<port> means the same thing to the
+# browser and to every host, as in the Aspire demo: the issuer, CORS origins and redirect URIs stay the same.
+# Written from AppHost.cs by hand: keep the two in step. Secrets come from .env, which make-bundle.ps1 writes.
+name: newsroom-onsite
+
+services:
+  pod:
+    image: postgres:18.4
+    entrypoint: ["sleep", "infinity"]
+    ports:
+      - "127.0.0.1:5070:5070"   # the Blazor client
+      - "127.0.0.1:5080:5080"   # the gateway: API, Elsa Studio, the public site at acme.localhost
+      - "127.0.0.1:5090:5090"   # the identity service
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:18.4
+    network_mode: service:pod
+    environment:
+      POSTGRES_PASSWORD: "${PG_PASSWORD}"
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -h localhost"]
+      interval: 3s
+      retries: 40
+    depends_on: [pod]
+    restart: unless-stopped
+
+  broker:
+    image: rabbitmq:4.3
+    network_mode: service:pod
+    environment:
+      RABBITMQ_DEFAULT_USER: guest
+      RABBITMQ_DEFAULT_PASS: "${RABBIT_PASSWORD}"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      retries: 40
+    depends_on: [pod]
+    restart: unless-stopped
+
+  identity:
+    image: newsroom-onsite/identity:latest
+    command: ["soft.square.net.WebApi.Identity.Server.dll"]
+    network_mode: service:pod
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_HTTP_PORTS: "5090"
+      ConnectionStrings__identity: "Host=localhost;Port=5432;Username=postgres;Password=${PG_PASSWORD};Database=identity"
+      Identity__Issuer: "http://localhost:5090/"
+      Identity__BlazorClient__RedirectUris__2: "http://localhost:5070/authentication/login-callback"
+      Identity__BlazorClient__PostLogoutRedirectUris__2: "http://localhost:5070/authentication/logout-callback"
+      Cors__AllowedOrigins__0: "http://localhost:5080"
+      Cors__AllowedOrigins__1: "http://localhost:5070"
+      Identity__ElsaClient__ClientId: "elsa-workflows"
+      Identity__ElsaClient__ClientSecret: "${DEMO_ELSA_SECRET}"
+      Identity__ServiceClients__0__ClientId: "organization-connector"
+      Identity__ServiceClients__0__ClientSecret: "${DEMO_ORGANIZATION_SECRET}"
+      Identity__ServiceClients__0__DisplayName: "Organization connector"
+      Identity__ServiceClients__1__ClientId: "shifts-organization"
+      Identity__ServiceClients__1__ClientSecret: "${DEMO_SHIFTS_SECRET}"
+      Identity__ServiceClients__1__DisplayName: "Shifts: read Organization's units"
+      Identity__ServiceClients__2__ClientId: "contentdesigner-service"
+      Identity__ServiceClients__2__ClientSecret: "${DEMO_CONTENTDESIGNER_SECRET}"
+      Identity__ServiceClients__2__DisplayName: "Content Designer"
+      Identity__ImpersonationClient__ClientSecret: "${DEMO_IMPERSONATION_SECRET}"
+      Identity__ElsaStudioClient__RedirectUris__0: "http://localhost:5080/studio/elsa/authentication/login-callback"
+      Identity__ElsaStudioClient__PostLogoutRedirectUris__0: "http://localhost:5080/studio/elsa/authentication/logout-callback"
+      Identity__ElsaViewerClient__RedirectUris__0: "http://localhost:5080/studio/elsa/authentication/login-callback"
+      Identity__ElsaViewerClient__PostLogoutRedirectUris__0: "http://localhost:5080/studio/elsa/authentication/logout-callback"
+      Identity__Seed__Users__3__Email: "moderator@modular.local"
+      Identity__Seed__Users__3__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__3__DisplayName: "Mona Haddad"
+      Identity__Seed__Users__3__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__3__Memberships__0__Role: "member"
+      Identity__Seed__Users__4__Email: "reporter@modular.local"
+      Identity__Seed__Users__4__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__4__DisplayName: "Rami Saleh"
+      Identity__Seed__Users__4__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__4__Memberships__0__Role: "member"
+      Identity__Seed__Users__5__Email: "writer@modular.local"
+      Identity__Seed__Users__5__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__5__DisplayName: "Wafa Karim"
+      Identity__Seed__Users__5__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__5__Memberships__0__Role: "member"
+      Identity__Seed__Users__6__Email: "manager@modular.local"
+      Identity__Seed__Users__6__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__6__DisplayName: "Magdi Nasser"
+      Identity__Seed__Users__6__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__6__Memberships__0__Role: "member"
+      Identity__Seed__Users__7__Email: "desk@modular.local"
+      Identity__Seed__Users__7__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__7__DisplayName: "Dina Farouk"
+      Identity__Seed__Users__7__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__7__Memberships__0__Role: "member"
+      Identity__Seed__Users__8__Email: "member@modular.local"
+      Identity__Seed__Users__8__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__8__DisplayName: "Maged Adel"
+      Identity__Seed__Users__8__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__8__Memberships__0__Role: "member"
+      Identity__Seed__Users__9__Email: "reviewer@modular.local"
+      Identity__Seed__Users__9__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__9__DisplayName: "Rana Aziz"
+      Identity__Seed__Users__9__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__9__Memberships__0__Role: "member"
+      Identity__Seed__Users__10__Email: "sportlead@modular.local"
+      Identity__Seed__Users__10__Password: "${DEMO_PASSWORD}"
+      Identity__Seed__Users__10__DisplayName: "Samir Nabil"
+      Identity__Seed__Users__10__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__10__Memberships__0__Role: "member"
+      Identity__Seed__Users__0__Memberships__0__Tenant: "acme"
+      Identity__Seed__Users__0__Memberships__0__Role: "tenant-admin"
+      Identity__Seed__Users__0__Memberships__0__DisplayName: "Platform Admin (Acme)"
+    volumes:
+      - identity-home:/root        # the development signing and encryption certificates, data protection keys
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
+  core:
+    image: newsroom-onsite/core:latest
+    command: ["soft.square.net.WebApi.dll"]
+    network_mode: service:pod
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Development"
+      ASPNETCORE_HTTP_PORTS: "5081"
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: "Warning"
+      Modules__Pool: "core"
+      Modules__Role: "Api"
+      Modules__Path: "/data/catalog"
+      Modules__Settings__client-modules__ClientModules__Path: "/data/client-modules"
+      ConnectionStrings__broker: "amqp://guest:${RABBIT_PASSWORD}@localhost:5672"
+      ConnectionStrings__TenantStore: "Host=localhost;Port=5432;Username=postgres;Password=${PG_PASSWORD};Database=PlaygroundTenants"
+      DatabaseServers__TenantStore__Provider: "PostgreSql"
+      ConnectionStrings__tenant-data: "Host=localhost;Port=5432;Username=postgres;Password=${PG_PASSWORD}"
+      DatabaseServers__tenant-data__Provider: "PostgreSql"
+      Identity__ElsaClient__ClientId: "elsa-workflows"
+      Identity__ElsaClient__ClientSecret: "${DEMO_ELSA_SECRET}"
+      Elsa__IdentityAuthority: "http://localhost:5090/"
+      Elsa__PlatformApiBaseUrl: "http://localhost:5080"
+      Modules__Settings__elsa__Elsa__PerTenantDatabases: "true"
+      Modules__Settings__elsa__Elsa__PressFilter: "true"
+      Runs__RecordCheckBaseUrl: "http://localhost:5080"
+      Modules__Settings__storage__Storage__PublicBaseUrl: "http://localhost:5080"
+      Auth__Authority: "http://localhost:5090/"
+      Auth__Audience: "modular-webapi"
+      Cors__AllowedOrigins__0: "http://localhost:5070"
+      Platform__DeploymentId: "newsroomdemo"
+      Tenancy__Seeds__Interval: "00:00:15"
+      Modules__Settings__organization__Organization__Mode: "Central"
+      Modules__Settings__organization__Organization__TrustedIssuers: "http://localhost:5090/"
+      Modules__Settings__organization__Organization__ServiceClients: "organization-connector"
+      Modules__Settings__organization__Organization__CentralUrl: "http://localhost:5080/api/organization/"
+      Modules__Settings__organization__Organization__TokenEndpoint: "http://localhost:5090/connect/token"
+      Modules__Settings__organization__Organization__ClientId: "organization-connector"
+      Modules__Settings__organization__Organization__ClientScope: "api"
+      Modules__Settings__organization__Organization__ClientSecret: "${DEMO_ORGANIZATION_SECRET}"
+      Modules__Settings__organization__Organization__PollInterval: "00:00:10"
+      Modules__Settings__shifts__Shifts__Organization__BaseUrl: "http://localhost:5080/"
+      Modules__Settings__shifts__Shifts__Organization__TokenEndpoint: "http://localhost:5090/connect/token"
+      Modules__Settings__shifts__Shifts__Organization__ClientId: "shifts-organization"
+      Modules__Settings__shifts__Shifts__Organization__ClientScope: "api"
+      Modules__Settings__shifts__Shifts__Organization__ClientSecret: "${DEMO_SHIFTS_SECRET}"
+      Modules__Settings__contentdesigner__ContentDesigner__ServiceClientId: "contentdesigner-service"
+      Modules__Settings__contentdesigner__ContentDesigner__ServiceClientSecret: "${DEMO_CONTENTDESIGNER_SECRET}"
+      Modules__Settings__impersonation__Impersonation__Identity__ClientSecret: "${DEMO_IMPERSONATION_SECRET}"
+      Access__DevGrants__0__Tenant: "acme"
+      Access__DevGrants__0__Email: "acme-admin@modular.local"
+      Access__DevGrants__0__Permissions__0: "access.grants.manage"
+      Access__DevGrants__0__Permissions__1: "workflow.view"
+      Access__DevGrants__0__Permissions__2: "workflow.design"
+      Access__DevGrants__0__Permissions__3: "workflow.run"
+      Access__DevGrants__0__Permissions__4: "content.*"
+      Access__DevGrants__0__Permissions__5: "shifts.*"
+      Access__DevGrants__0__Permissions__6: "dynamicfields.*"
+      Access__DevGrants__0__Permissions__7: "newsroom.*"
+      Access__DevGrants__0__Permissions__8: "storage.*"
+      Access__DevGrants__0__Permissions__9: "contentdesigner.*"
+      Access__DevGrants__0__Permissions__10: "keywords.*"
+      Access__DevGrants__0__Permissions__11: "org.*"
+      Access__DevGrants__0__Permissions__12: "impersonation.*"
+      Access__DevGrants__1__Tenant: "acme"
+      Access__DevGrants__1__Email: "admin@modular.local"
+      Access__DevGrants__1__Permissions__0: "access.grants.manage"
+      Access__DevGrants__1__Permissions__1: "workflow.view"
+      Access__DevGrants__1__Permissions__2: "workflow.design"
+      Access__DevGrants__1__Permissions__3: "workflow.run"
+      Access__DevGrants__1__Permissions__4: "content.*"
+      Access__DevGrants__1__Permissions__5: "shifts.*"
+      Access__DevGrants__1__Permissions__6: "dynamicfields.*"
+      Access__DevGrants__1__Permissions__7: "newsroom.*"
+      Access__DevGrants__1__Permissions__8: "storage.*"
+      Access__DevGrants__1__Permissions__9: "contentdesigner.*"
+      Access__DevGrants__1__Permissions__10: "keywords.*"
+      Access__DevGrants__1__Permissions__11: "org.*"
+      Access__DevGrants__1__Permissions__12: "impersonation.*"
+      Access__DevGrants__2__Tenant: "acme"
+      Access__DevGrants__2__Email: "reporter@modular.local"
+      Access__DevGrants__2__Permissions__0: "newsroom.propose"
+      Access__DevGrants__2__Permissions__1: "content.author"
+      Access__DevGrants__2__Permissions__2: "dynamicfields.read"
+      Access__DevGrants__2__Permissions__3: "org.read"
+      Access__DevGrants__2__Permissions__4: "storage.access"
+      Access__DevGrants__2__Permissions__5: "keywords.read"
+      Access__DevGrants__3__Tenant: "acme"
+      Access__DevGrants__3__Email: "moderator@modular.local"
+      Access__DevGrants__3__Permissions__0: "content.author"
+      Access__DevGrants__3__Permissions__1: "dynamicfields.read"
+      Access__DevGrants__3__Permissions__2: "org.read"
+      Access__DevGrants__3__Permissions__3: "keywords.read"
+      Access__DevGrants__3__Permissions__4: "storage.access"
+      Access__DevGrants__4__Tenant: "acme"
+      Access__DevGrants__4__Email: "writer@modular.local"
+      Access__DevGrants__4__Permissions__0: "content.author"
+      Access__DevGrants__4__Permissions__1: "dynamicfields.read"
+      Access__DevGrants__4__Permissions__2: "org.read"
+      Access__DevGrants__4__Permissions__3: "storage.access"
+      Access__DevGrants__4__Permissions__4: "keywords.read"
+      Access__DevGrants__5__Tenant: "acme"
+      Access__DevGrants__5__Email: "editor@modular.local"
+      Access__DevGrants__5__Permissions__0: "dynamicfields.read"
+      Access__DevGrants__5__Permissions__1: "org.read"
+      Access__DevGrants__6__Tenant: "acme"
+      Access__DevGrants__6__Email: "desk@modular.local"
+      Access__DevGrants__6__Permissions__0: "dynamicfields.read"
+      Access__DevGrants__6__Permissions__1: "org.read"
+      Access__DevGrants__6__Permissions__2: "storage.access"
+      Access__DevGrants__6__Permissions__3: "keywords.read"
+      Access__DevGrants__7__Tenant: "acme"
+      Access__DevGrants__7__Email: "reviewer@modular.local"
+      Access__DevGrants__7__Permissions__0: "dynamicfields.read"
+      Access__DevGrants__7__Permissions__1: "org.read"
+      Access__DevGrants__8__Tenant: "acme"
+      Access__DevGrants__8__Email: "sportlead@modular.local"
+      Access__DevGrants__8__Permissions__0: "dynamicfields.read"
+      Access__DevGrants__8__Permissions__1: "org.read"
+    volumes:
+      - core-data:/data           # installed modules (catalog, client modules) and the stored files
+      - core-home:/root            # data protection keys
+    depends_on:
+      postgres: { condition: service_healthy }
+      broker: { condition: service_healthy }
+      identity: { condition: service_started }
+    restart: unless-stopped
+
+  gateway:
+    image: newsroom-onsite/gateway:latest
+    command: ["Gateway.dll"]
+    network_mode: service:pod
+    depends_on: [core]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  core-data:
+  core-home:
+  identity-home:
