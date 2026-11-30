@@ -21,6 +21,14 @@ var studioFolder = Setting("DEMO_STUDIO_DIR");
 string[] siteHosts = ["acme.localhost"];
 
 var clientSecret = builder.AddParameter("elsa-client-secret", Setting("DEMO_ELSA_SECRET"), secret: true);
+// Each connector signs in as itself, with its own secret, so none of them can act as the workflow engine.
+// service-grants.ps1 gives each the grants it needs.
+var organizationSecret = builder.AddParameter("organization-connector-secret", Setting("DEMO_ORGANIZATION_SECRET"), secret: true);
+var shiftsSecret = builder.AddParameter("shifts-organization-secret", Setting("DEMO_SHIFTS_SECRET"), secret: true);
+var designerSecret = builder.AddParameter("contentdesigner-service-secret", Setting("DEMO_CONTENTDESIGNER_SECRET"), secret: true);
+const string OrganizationClient = "organization-connector";
+const string ShiftsClient = "shifts-organization";
+const string DesignerClient = "contentdesigner-service";
 
 var tenantData = builder.AddPostgres("tenant-data").WithDataVolume("newsroomdemo-data");
 var tenantStore = tenantData.AddDatabase("TenantStore", databaseName: "PlaygroundTenants");
@@ -37,6 +45,15 @@ var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", l
     .WithEnvironment("Cors__AllowedOrigins__1", ClientOrigin)
     .WithEnvironment("Identity__ElsaClient__ClientId", "elsa-workflows")
     .WithEnvironment("Identity__ElsaClient__ClientSecret", clientSecret)
+    .WithEnvironment("Identity__ServiceClients__0__ClientId", OrganizationClient)
+    .WithEnvironment("Identity__ServiceClients__0__ClientSecret", organizationSecret)
+    .WithEnvironment("Identity__ServiceClients__0__DisplayName", "Organization connector")
+    .WithEnvironment("Identity__ServiceClients__1__ClientId", ShiftsClient)
+    .WithEnvironment("Identity__ServiceClients__1__ClientSecret", shiftsSecret)
+    .WithEnvironment("Identity__ServiceClients__1__DisplayName", "Shifts: read Organization's units")
+    .WithEnvironment("Identity__ServiceClients__2__ClientId", DesignerClient)
+    .WithEnvironment("Identity__ServiceClients__2__ClientSecret", designerSecret)
+    .WithEnvironment("Identity__ServiceClients__2__DisplayName", "Content Designer")
     // Registers Elsa Studio's two sign-in clients (the designer, and the read-only run viewer) for the gateway.
     .WithStudioRedirects(GatewayUrl)
     .WithExtraPeople(demoPassword)
@@ -81,18 +98,21 @@ var core = builder.AddProject<Projects.WebApi>("core", launchProfileName: null)
     // Organization: this deployment is the central service and its own connector.
     .WithEnvironment(Org + "Mode", "Central")
     .WithEnvironment(Org + "TrustedIssuers", Issuer)
-    .WithEnvironment(Org + "ServiceClients", "elsa-workflows")
+    .WithEnvironment(Org + "ServiceClients", OrganizationClient)
     .WithEnvironment(Org + "CentralUrl", GatewayUrl + "/api/organization/")
     .WithEnvironment(Org + "TokenEndpoint", Issuer + "connect/token")
-    .WithEnvironment(Org + "ClientId", "elsa-workflows")
+    .WithEnvironment(Org + "ClientId", OrganizationClient)
     .WithEnvironment(Org + "ClientScope", "api")
-    .WithEnvironment(Org + "ClientSecret", clientSecret)
+    .WithEnvironment(Org + "ClientSecret", organizationSecret)
     .WithEnvironment(Org + "PollInterval", "00:00:10")
     .WithEnvironment(ShiftsOrg + "BaseUrl", GatewayUrl + "/")
     .WithEnvironment(ShiftsOrg + "TokenEndpoint", Issuer + "connect/token")
-    .WithEnvironment(ShiftsOrg + "ClientId", "elsa-workflows")
+    .WithEnvironment(ShiftsOrg + "ClientId", ShiftsClient)
     .WithEnvironment(ShiftsOrg + "ClientScope", "api")
-    .WithEnvironment(ShiftsOrg + "ClientSecret", clientSecret)
+    .WithEnvironment(ShiftsOrg + "ClientSecret", shiftsSecret)
+    // Host settings, so ContentDesigner's secret is never written to the module catalog.
+    .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientId", DesignerClient)
+    .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientSecret", designerSecret)
     .WithDevGrants()
     .WaitFor(identity)
     .WithHttpHealthCheck("/health");

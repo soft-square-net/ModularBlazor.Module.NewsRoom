@@ -17,8 +17,8 @@ $settings = @{
     contentdesigner = @{
         'ContentDesigner:ApiBaseUrl' = $gw; 'ContentDesigner:SiteBaseUrl' = "http://{tenant}.localhost:$env:DEMO_GATEWAY_PORT"
         'ContentDesigner:AssetUrlTemplate' = '/api/storage/public/{tenant}/{id}'
-        'ContentDesigner:ServiceAuthority' = $Identity; 'ContentDesigner:ServiceClientId' = 'elsa-workflows'
-        'ContentDesigner:ServiceClientSecret' = $env:DEMO_ELSA_SECRET
+        # The module's own client id and secret are host settings (AppHost.cs), not saved here.
+        'ContentDesigner:ServiceAuthority' = $Identity
     }
     site            = @{ 'Site:ApiBaseUrl' = $gw }
     elsa            = @{
