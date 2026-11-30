@@ -1,4 +1,4 @@
-# Seeds the sponsor demo through the platform's APIs (DEVELOPMENT ONLY): the newsroom, its people and rights, public
+﻿# Seeds the sponsor demo through the platform's APIs (DEVELOPMENT ONLY): the newsroom, its people and rights, public
 # stories in English and Arabic, and newsroom work at every stage. Run once, on an empty database, after install.ps1.
 . (Join-Path $PSScriptRoot 'common.ps1')
 $Data = Get-Content (Join-Path $PSScriptRoot 'stories.json') -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -126,6 +126,20 @@ $state | ConvertTo-Json -Depth 6 | Set-Content $statePath -Encoding UTF8
 Step 'The team goes on shift'
 & (Join-Path $PSScriptRoot 'shift.ps1')
 
+Step 'Keyword vocabulary (Keywords)'
+$Vocabulary = Get-Content (Join-Path $PSScriptRoot 'keywords.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+Wait-Until { (Api GET 'keywords/concepts?pageSize=1').Status -eq 200 } 'Keywords' 300 | Out-Null
+$conceptIds = @{}
+foreach ($c in $Vocabulary.concepts) {
+    $labels = @(@{ language = 'en'; text = $c.en; kind = 'Preferred' }, @{ language = 'ar'; text = $c.ar; kind = 'Preferred' })
+    foreach ($a in $c.alt) { $labels += @{ language = 'en'; text = $a; kind = 'Alternate' } }
+    foreach ($h in $c.hidden) { $labels += @{ language = 'en'; text = $h; kind = 'Hidden' } }
+    $body = @{ type = $c.type; slug = $c.slug; labels = $labels }
+    if ($c.description) { $body.description = $c.description }
+    $conceptIds[$c.slug] = [string](Ok (Api POST 'keywords/concepts' $body) "concept $($c.slug)").Json.id
+}
+Write-Host "  $($conceptIds.Count) concepts"
+
 Step 'Public stories with pictures, in English and Arabic'
 $imageDir = Join-Path $PSScriptRoot '.data\img'
 & (Join-Path $PSScriptRoot 'images.ps1') -OutDir $imageDir
@@ -148,7 +162,8 @@ $publicStories = @()
 foreach ($story in $Data.public) {
     $image = Add-Picture (Join-Path $imageDir "$($story.art).png")
     $document = @{ schemaId = 'post.news'; schemaVersion = 1; style = @{}
-        content = @{ headline = $story.en.title; description = $story.en.summary; image = $image; author = @($story.author); datePublished = [DateTimeOffset]::UtcNow.AddDays(-$story.daysAgo).ToString('o') }
+        content = @{ headline = $story.en.title; description = $story.en.summary; image = $image; author = @($story.author); datePublished = [DateTimeOffset]::UtcNow.AddDays(-$story.daysAgo).ToString('o')
+            keywords = @($Vocabulary.stories.($story.slug) | ForEach-Object { $conceptIds[$_] }) }
         children = @(@{ nodeId = 'text1'; postKind = 'block.text'; schemaId = 'block.text'; schemaVersion = 1; content = @{ text = $story.en.text }; style = @{}; children = @() }) }
     $post = (Ok (Api POST 'content/posts' @{ categoryId = $Cats[$story.category]; title = $story.en.title; postKind = 'post.news'; body = $story.en.summary; document = $document }) "story $($story.slug)").Json
     Ok (Api PUT "content/posts/$($post.id)/slugs" @{ version = (Get-Post $post.id).version; slugs = @{ en = $story.slug } }) 'address' | Out-Null
@@ -174,16 +189,27 @@ foreach ($story in $Data.public) {
     $mobile = $design.Json.draft.mobile
     $list = @($mobile.placements | Where-Object { $_.part -notin 'items', 'prop:image', 'prop:description', 'prop:author', 'prop:datePublished' })
     $n = $list.Count
-    foreach ($part in 'prop:image', 'prop:description', 'prop:author', 'prop:datePublished', 'items') {
+    $order = if ($story.slug -eq 'library-late-hours') { 'prop:description', 'items', 'prop:image', 'prop:author', 'prop:datePublished' } else { 'prop:image', 'prop:description', 'prop:author', 'prop:datePublished', 'items' }
+    foreach ($part in $order) {
         $list += @{ part = $part; regionId = 'main'; order = $n; hidden = $false; tokens = @{} }; $n++
     }
     $mobile.placements = $list
     $design = Ok (Api PUT "contentdesigner/posts/$($post.id)/design/views/mobile" @{ version = $design.Json.version; design = $mobile }) 'arrange design'
     $design = Ok (Api GET "contentdesigner/posts/$($post.id)/design") 'read design'
     Ok (Api POST "contentdesigner/posts/$($post.id)/design/publish" @{ version = $design.Json.version }) 'publish design' | Out-Null
+    # Two of the layouts become document templates that new designs of the kind can start from.
+    $template = @{ 'harbor-festival' = @('Picture-led story', 'Big picture first, then summary, byline, date and text.', $true)
+        'library-late-hours' = @('Text-first brief', 'Summary and text first; the picture follows.', $false) }[$story.slug]
+    if ($template) {
+        $t = Api POST "contentdesigner/posts/$($post.id)/design/save-as-template" @{ name = $template[0]; description = $template[1]; makeDefault = $template[2] }
+        if ($t.Status -ge 300) { Write-Warning "Template $($template[0]): $(Show $t 500)" }
+    }
     $publicStories += [pscustomobject]@{ title = $story.en.title; titleAr = $story.ar.title; slug = $story.slug; postId = $post.id }
     Write-Host "  published: $($story.en.title)"
 }
+
+Step 'Shared files (Storage)'
+& (Join-Path $PSScriptRoot 'seed-files.ps1') -ImageDir $imageDir -Subs $subs
 
 Step 'Newsroom work at every stage'
 function New-Proposal($item) {

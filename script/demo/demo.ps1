@@ -20,8 +20,9 @@ $statePath = Join-Path $demo 'state.json'
 $linksFile = Join-Path $demo 'demo-links.html'
 $rootFile = Join-Path $data 'repos-root.txt'
 $secretsFile = Join-Path $data 'secrets.json'
-$volume = 'newsroomdemo-data'
-$modules = 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner'
+# Its own volume: data of the older NewsRoom-only demo (newsroomdemo-data) cannot be upgraded to this one.
+$volume = 'newsroomdemo-full-data'
+$modules = 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation'
 
 function Step([string] $text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Get-AppHost {
@@ -67,7 +68,7 @@ function Set-DemoEnvironment {
     $secrets = if (Test-Path $secretsFile) { Get-Content $secretsFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ password = "Demo-$(& $random)-1a" } }
     # One secret per service client. A file made by an older demo gets the ones it does not have yet.
     $added = $false
-    foreach ($name in 'elsaSecret', 'organizationSecret', 'shiftsSecret', 'contentDesignerSecret') {
+    foreach ($name in 'elsaSecret', 'organizationSecret', 'shiftsSecret', 'contentDesignerSecret', 'impersonationSecret') {
         if (-not $secrets.$name) {
             $secrets | Add-Member -NotePropertyName $name -NotePropertyValue "svc-$([Guid]::NewGuid().ToString('N'))" -Force
             $added = $true
@@ -79,6 +80,7 @@ function Set-DemoEnvironment {
     $env:DEMO_ORGANIZATION_SECRET = $secrets.organizationSecret
     $env:DEMO_SHIFTS_SECRET = $secrets.shiftsSecret
     $env:DEMO_CONTENTDESIGNER_SECRET = $secrets.contentDesignerSecret
+    $env:DEMO_IMPERSONATION_SECRET = $secrets.impersonationSecret
     $env:DEMO_STUDIO_DIR = Join-Path $data 'studio\wwwroot'
 }
 # Elsa Studio is not part of the module's package: a deployment publishes it and serves it under /studio/elsa/.
@@ -135,6 +137,15 @@ function Write-Links {
 <h2>Public website (no sign-in)</h2><ul>$($rows -join "`n")</ul>
 <h2>Newsroom work in progress (sign in first)</h2><ul>$($work -join "`n")</ul>
 <h2>Workflow runs with decisions (sign in first)</h2><ul>$($runRows -join "`n")</ul>
+<h2>Every module (sign in as acme-admin, then use Act as to become anyone)</h2><ul>
+<li><a href="$app/impersonation">Act as</a> a member, <a href="$app/impersonation/sessions">sessions</a> and the <a href="$app/impersonation/audit">audit log</a></li>
+<li><a href="$app/newsroom/queue">NewsRoom: moderation queue</a>, <a href="$app/newsroom/projects">projects</a>, <a href="$app/my-work">My work</a></li>
+<li><a href="$app/organization">Organization</a> and <a href="$app/shifts">Shifts</a></li>
+<li><a href="$app/files">Files (Storage file explorer)</a></li>
+<li><a href="$app/keywords">Keywords</a></li>
+<li><a href="$app/contents">Contents</a></li>
+<li>ContentDesigner studio: <a href="$app/contentdesigner/studio/$($state.publicStories[0].postId)">$(& $encode $state.publicStories[0].title)</a></li>
+</ul>
 <h2>Workflows</h2><ul>
 <li><a href="$app/my-work">My work</a>: the open decision tasks of whoever is signed in</li>
 <li><a href="$app/newsroom/admin/workflows">Post workflows</a>: what each press can choose at approval</li>

@@ -26,11 +26,13 @@ var clientSecret = builder.AddParameter("elsa-client-secret", Setting("DEMO_ELSA
 var organizationSecret = builder.AddParameter("organization-connector-secret", Setting("DEMO_ORGANIZATION_SECRET"), secret: true);
 var shiftsSecret = builder.AddParameter("shifts-organization-secret", Setting("DEMO_SHIFTS_SECRET"), secret: true);
 var designerSecret = builder.AddParameter("contentdesigner-service-secret", Setting("DEMO_CONTENTDESIGNER_SECRET"), secret: true);
+// Impersonation asks the identity service for acting tickets as its own client, webapi-impersonation.
+var impersonationSecret = builder.AddParameter("impersonation-secret", Setting("DEMO_IMPERSONATION_SECRET"), secret: true);
 const string OrganizationClient = "organization-connector";
 const string ShiftsClient = "shifts-organization";
 const string DesignerClient = "contentdesigner-service";
 
-var tenantData = builder.AddPostgres("tenant-data").WithDataVolume("newsroomdemo-data");
+var tenantData = builder.AddPostgres("tenant-data").WithDataVolume("newsroomdemo-full-data");
 var tenantStore = tenantData.AddDatabase("TenantStore", databaseName: "PlaygroundTenants");
 var identityDb = tenantData.AddDatabase("identity-db", databaseName: "identity");
 var broker = builder.AddRabbitMQ("broker");
@@ -54,6 +56,7 @@ var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", l
     .WithEnvironment("Identity__ServiceClients__2__ClientId", DesignerClient)
     .WithEnvironment("Identity__ServiceClients__2__ClientSecret", designerSecret)
     .WithEnvironment("Identity__ServiceClients__2__DisplayName", "Content Designer")
+    .WithEnvironment("Identity__ImpersonationClient__ClientSecret", impersonationSecret)
     // Registers Elsa Studio's two sign-in clients (the designer, and the read-only run viewer) for the gateway.
     .WithStudioRedirects(GatewayUrl)
     .WithExtraPeople(demoPassword)
@@ -113,6 +116,7 @@ var core = builder.AddProject<Projects.WebApi>("core", launchProfileName: null)
     // Host settings, so ContentDesigner's secret is never written to the module catalog.
     .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientId", DesignerClient)
     .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientSecret", designerSecret)
+    .WithEnvironment("Modules__Settings__impersonation__Impersonation__Identity__ClientSecret", impersonationSecret)
     .WithDevGrants()
     .WaitFor(identity)
     .WithHttpHealthCheck("/health");
@@ -202,17 +206,19 @@ internal static class Playground
         string[] admin =
         [
             "access.grants.manage", "workflow.view", "workflow.design", "workflow.run", "content.*", "shifts.*",
-            "dynamicfields.*", "newsroom.*", "storage.*", "contentdesigner.*", "org.read"
+            "dynamicfields.*", "newsroom.*", "storage.*", "contentdesigner.*", "keywords.*", "org.*",
+            // Act as any demo member (Impersonation): the admin must hold every right the member holds.
+            "impersonation.*"
         ];
         var grants = new (string Tenant, string Email, string[] Permissions)[]
         {
             ("acme", "acme-admin@modular.local", admin),
             ("acme", "admin@modular.local", admin), // the super admin, in acme: see WithExtraPeople
-            ("acme", "reporter@modular.local", ["newsroom.propose", "content.author", "dynamicfields.read", "org.read", "storage.access"]),
-            ("acme", "moderator@modular.local", ["content.author", "dynamicfields.read", "org.read"]),
-            ("acme", "writer@modular.local", ["content.author", "dynamicfields.read", "org.read", "storage.access"]),
+            ("acme", "reporter@modular.local", ["newsroom.propose", "content.author", "dynamicfields.read", "org.read", "storage.access", "keywords.read"]),
+            ("acme", "moderator@modular.local", ["content.author", "dynamicfields.read", "org.read", "keywords.read", "storage.access"]),
+            ("acme", "writer@modular.local", ["content.author", "dynamicfields.read", "org.read", "storage.access", "keywords.read"]),
             ("acme", "editor@modular.local", ["dynamicfields.read", "org.read"]),
-            ("acme", "desk@modular.local", ["dynamicfields.read", "org.read"]),
+            ("acme", "desk@modular.local", ["dynamicfields.read", "org.read", "storage.access", "keywords.read"]),
             ("acme", "reviewer@modular.local", ["dynamicfields.read", "org.read"]),
             // The sport desk's head. Their workflow and NewsRoom rights are for the sport press only: seed.ps1 grants
             // those through the API, since a development grant is always for the whole tenant.

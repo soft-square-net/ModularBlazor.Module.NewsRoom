@@ -32,7 +32,7 @@ function Upload([string] $url, [string] $file) {
     [pscustomobject]@{ Status = $answer[-1]; Text = ($answer[0..($answer.Count - 2)] -join "`n") }
 }
 $server = [ordered]@{ organization = 'Organization'; shifts = 'Shifts'; dynamicfields = 'DynamicFields'; content = 'Content'; newsroom = 'NewsRoom'
-    storage = 'Storage'; contentdesigner = 'ContentDesigner'; site = 'Site'; elsa = 'Elsa' }
+    storage = 'Storage'; contentdesigner = 'ContentDesigner'; site = 'Site'; elsa = 'Elsa'; keywords = 'Keywords'; impersonation = 'Impersonation' }
 if (-not $ClientsOnly) {
     foreach ($id in $server.Keys) {
         $name = $server[$id]
@@ -58,7 +58,7 @@ if (-not $ClientsOnly) {
 }
 # Client parts, API clients before the UIs that depend on them.
 $pending = @()
-foreach ($m in 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner') {
+foreach ($m in 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation') {
     $parts = @("WebApi.Modules.$m.Client", "Module.$m"); if ($m -eq 'Storage') { $parts += 'Module.Storage.Shares' }
     foreach ($p in $parts) { $pending += "$m|$p" }
 }
