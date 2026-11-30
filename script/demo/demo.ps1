@@ -63,13 +63,22 @@ function Set-DemoEnvironment {
     New-Item -ItemType Directory -Force $data | Out-Null
     Set-Content $rootFile $root
     # Passwords are made on this machine on the first start and are never part of the repository.
-    if (-not (Test-Path $secretsFile)) {
-        $random = { [Guid]::NewGuid().ToString('N').Substring(0, 10) }
-        @{ password = "Demo-$(& $random)-1a"; elsaSecret = "elsa-$(& $random)$(& $random)" } | ConvertTo-Json | Set-Content $secretsFile
+    $random = { [Guid]::NewGuid().ToString('N').Substring(0, 10) }
+    $secrets = if (Test-Path $secretsFile) { Get-Content $secretsFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ password = "Demo-$(& $random)-1a" } }
+    # One secret per service client. A file made by an older demo gets the ones it does not have yet.
+    $added = $false
+    foreach ($name in 'elsaSecret', 'organizationSecret', 'shiftsSecret', 'contentDesignerSecret') {
+        if (-not $secrets.$name) {
+            $secrets | Add-Member -NotePropertyName $name -NotePropertyValue "svc-$([Guid]::NewGuid().ToString('N'))" -Force
+            $added = $true
+        }
     }
-    $secrets = Get-Content $secretsFile -Raw | ConvertFrom-Json
+    if ($added) { $secrets | ConvertTo-Json | Set-Content $secretsFile }
     $env:DEMO_PASSWORD = $secrets.password
     $env:DEMO_ELSA_SECRET = $secrets.elsaSecret
+    $env:DEMO_ORGANIZATION_SECRET = $secrets.organizationSecret
+    $env:DEMO_SHIFTS_SECRET = $secrets.shiftsSecret
+    $env:DEMO_CONTENTDESIGNER_SECRET = $secrets.contentDesignerSecret
     $env:DEMO_STUDIO_DIR = Join-Path $data 'studio\wwwroot'
 }
 # Elsa Studio is not part of the module's package: a deployment publishes it and serves it under /studio/elsa/.
@@ -219,6 +228,8 @@ if (-not $state) {
 elseif (-not $state.seeded) { throw 'An earlier seed stopped half way. Run: demo.ps1 reset -Force, then demo.ps1 start' }
 else {
     Step 'The demo data is already there'
+    # Data seeded before the connectors had clients of their own lacks ContentDesigner's grants.
+    & (Join-Path $demo 'service-grants.ps1')
     & (Join-Path $demo 'shift.ps1')
 }
 Write-Links

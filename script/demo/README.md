@@ -49,6 +49,22 @@ All sign in to organisation `acme`. `start` prints their passwords.
 The platform administrator `admin@modular.local` is also a tenant admin of `acme`, with the workflow and
 ContentDesigner rights, so that one account can try the designers.
 
+## Service clients
+
+Each service signs in as its own client, with a secret that `demo.ps1` makes on this machine
+(`.data/secrets.json`). The identity service registers the three connector clients from `Identity:ServiceClients`,
+which needs a Platform that has that setting.
+
+| Client | Used by | Rights (`service-grants.ps1`, tenant `acme`) |
+| --- | --- | --- |
+| `elsa-workflows` | the workflow engine only | `content.unit.assign`, `content.publish`, `shifts.view`, `newsroom.workflow`, `org.read`, `dynamicfields.read` |
+| `organization-connector` | Organization's connector | no grants; it is the one entry of `Organization:ServiceClients` |
+| `shifts-organization` | Shifts' first fill of its unit cache | no grants: listing the tenant's units needs a signed-in caller only |
+| `contentdesigner-service` | ContentDesigner: public pages and the publish gate | `newsroom.projects`, `dynamicfields.read` |
+
+`start` on older demo data makes the missing secrets and adds the missing grants. It takes nothing away: there,
+`elsa-workflows` keeps the `newsroom.projects` grant it was seeded with, until you remove it or `reset` the demo.
+
 ## What is seeded
 
 | Where | Data |

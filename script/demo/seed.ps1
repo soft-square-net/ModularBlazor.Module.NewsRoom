@@ -80,9 +80,7 @@ Ok (Api POST "dynamicfields/fields/$PostKind/publish" @{ version = $created.Json
 Wait-Until { (Api GET 'content/kinds').Text -like "*$PostKind*" } 'Content to list the story type' 240 | Out-Null
 
 Step 'Rights (the last two groups work around open bugs)'
-foreach ($p in 'content.unit.assign', 'content.publish', 'shifts.view', 'newsroom.workflow', 'org.read', 'dynamicfields.read', 'newsroom.projects') {
-    Ok (Api POST 'identity/grants' @{ userId = 'elsa-workflows'; permission = $p; scope = 'tenant' }) "workflow grant $p" | Out-Null
-}
+& (Join-Path $PSScriptRoot 'service-grants.ps1')
 Ok (Api POST 'shifts/roles' @{ key = 'writer'; nameEn = 'Writer'; nameAr = ([string]::Join('', [char[]](0x643, 0x627, 0x62A, 0x628))); permissions = @('content.author'); isLead = $false }) 'writer role' | Out-Null
 # The role that reviews in the run workflows: their "Assign a reviewer" step asks for a shift role "reviewer".
 Ok (Api POST 'shifts/roles' @{ key = 'reviewer'; nameEn = $Data.reviewerRole.en; nameAr = $Data.reviewerRole.ar; permissions = @('content.review'); isLead = $false }) 'reviewer role' | Out-Null
