@@ -1,6 +1,12 @@
 # NewsRoom walkthrough demo
 
-A local, step-by-step live test of the newsroom with fictional data (Harbor City News and Harbor Sport).
+A local, step-by-step live test of the newsroom with fictional data (Akhbar Al-Mahrousa and Mahrousa Sport): NewsRoom,
+Organization, Shifts, Content, Elsa workflows with Elsa Studio, ContentDesigner, Storage with its file explorer,
+Keywords and Impersonation.
+
+**For a guided tour, module by module and in business terms, read [WALKTHROUGH.md](WALKTHROUGH.md).** You sign in once
+as `acme-admin` and travel between people with **Act as** (Impersonation). The walkthrough below is the shorter check
+list of the workflow features.
 **Development use only.** It switches on things that are off by default; see [Switches](#switches-this-demo-changes).
 
 ```powershell
@@ -24,10 +30,14 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
   module builds.
 - `Platform` and these repositories side by side, each on its up-to-date default branch: `Module.Organization`,
   `Module.Shifts`, `Module.DynamicFields`, `Module.Content`, `Module.NewsRoom`, `Module.Storage`,
-  `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`. `-ReposRoot <folder>` names the folder that holds them; by
+  `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`, `Module.Keywords` (default branch `master`),
+  `Module.Impersonation`. The modules build against the published platform packages; use `Platform` at its latest
+  release tag (`v1.0.0-preview.16` when this was written) for the hosts. `-ReposRoot <folder>` names the folder that holds them; by
   default it is the folder that holds this repository.
 - The ports of the platform's web client settings (identity 5090, gateway 5080 and 5081, client 5070) free.
-- Data from an older demo cannot be upgraded by the script: run `demo.ps1 reset -Force` first.
+- Data from an older demo cannot be upgraded by the script: run `demo.ps1 reset -Force` first. This version keeps its data
+  in the Docker volume `newsroomdemo-full-data`; the older `newsroomdemo-data` volume is left alone (remove it yourself
+  when you no longer need it).
 
 ## People
 
@@ -42,9 +52,9 @@ All sign in to organisation `acme`. `start` prints their passwords.
 | `editor` | Erin Edwards | shift role `editor`: reviews in the classic flow |
 | `reviewer` | Rana Aziz | shift role `reviewer`: reviews in the workflows with decisions |
 | `manager` | Magdi Nasser | manages the Local News section and its processing time; shift lead |
-| `sportlead` | Samir Nabil | manages the Sport desk; `workflow.*`, `newsroom.manage` and `content.return` (to see its posts) **for Harbor Sport only** |
+| `sportlead` | Samir Nabil | manages the Sport desk; `workflow.*`, `newsroom.manage` and `content.return` (to see its posts) **for Mahrousa Sport only** |
 | `member` | Maged Adel | nothing: use for "must not see" checks |
-| `acme-admin` | Acme Admin | tenant admin |
+| `acme-admin` | Acme Admin | tenant admin; **Act as** any member above (Impersonation) |
 
 The platform administrator `admin@modular.local` is also a tenant admin of `acme`, with the workflow and
 ContentDesigner rights, so that one account can try the designers.
@@ -61,6 +71,7 @@ which needs a Platform that has that setting.
 | `organization-connector` | Organization's connector | no grants; it is the one entry of `Organization:ServiceClients` |
 | `shifts-organization` | Shifts' first fill of its unit cache | no grants: listing the tenant's units needs a signed-in caller only |
 | `contentdesigner-service` | ContentDesigner: public pages and the publish gate | `newsroom.projects`, `dynamicfields.read` |
+| `webapi-impersonation` | Impersonation: acting tickets from the identity service | none (`Identity:ImpersonationClient`, its secret in `.data/secrets.json`) |
 
 `start` on older demo data makes the missing secrets and adds the missing grants. It takes nothing away: there,
 `elsa-workflows` keeps the `newsroom.projects` grant it was seeded with, until you remove it or `reset` the demo.
@@ -69,12 +80,15 @@ which needs a Platform that has that setting.
 
 | Where | Data |
 | --- | --- |
-| Presses | **Harbor City News** (categories Local, Economy) and **Harbor Sport** (Sport) |
-| Processing times | Harbor City News 2 days, its Local News section 3 days; Harbor Sport 12 hours, its Sport desk **1 minute** (to get an overdue task) |
-| Post workflows | every press: *Desk flow (classic)*, the default (`newsroom-post` 2). Harbor City News: *Newsroom post with decisions*, its default (`newsroom-run-post` 1). Harbor Sport: *Sport post with decisions*, its default (`sport-run-post` 1, a copy labelled for that press) |
-| Public site | four published stories in English and Arabic |
+| Presses | **Akhbar Al-Mahrousa** (categories Local, Economy) and **Mahrousa Sport** (Sport) |
+| Processing times | Akhbar Al-Mahrousa 2 days, its Local News section 3 days; Mahrousa Sport 12 hours, its Sport desk **1 minute** (to get an overdue task) |
+| Post workflows | every press: *Desk flow (classic)*, the default (`newsroom-post` 2). Akhbar Al-Mahrousa: *Newsroom post with decisions*, its default (`newsroom-run-post` 1). Mahrousa Sport: *Sport post with decisions*, its default (`sport-run-post` 1, a copy labelled for that press) |
+| Public site | four published stories in English and Arabic, tagged with keywords |
+| Keywords | twelve concepts in English and Arabic (places, organizations, a team, an event, topics), with alternate and hidden names (`keywords.json`) |
+| ContentDesigner | the stories' designs, and two document templates: *Picture-led story* (default) and *Text-first brief* |
+| Files (Storage) | `Files > Newsroom`: *Photo desk* (shared with the writer and the desk), *Press releases* (one file with two versions), *Brand kit*, *Archive > 2025*; *Published pictures* is public |
 | Classic flow | five stories: published, scheduled, ready for desk, in review, being written |
-| Waiting for moderation | two Harbor City News proposals and one Harbor Sport proposal |
+| Waiting for moderation | two Akhbar Al-Mahrousa proposals and one Mahrousa Sport proposal |
 | Runs with decisions | the four below |
 
 | Run | Story | Where it stands |
@@ -82,7 +96,7 @@ which needs a Platform that has that setting.
 | `locked` | Old bakery becomes a community kitchen | the writer is writing and **holds the content's lock** |
 | `decision` | Tram line extension gets a start date | **open task** for the moderator: *Hand in* |
 | `approve` | Clinic opens a weekend vaccination desk | **ready to approve**: an open *Review* task for the reviewer |
-| `overdue` | Swim team heads to the regional finals | Harbor Sport; its *Hand in* task is **past due** a minute after it is asked |
+| `overdue` | Swim team heads to the regional finals | Mahrousa Sport; its *Hand in* task is **past due** a minute after it is asked |
 
 ## Walkthrough
 
@@ -90,9 +104,9 @@ Run `demo.ps1 shift` first if the data is more than a few hours old.
 
 1. **Choose a workflow at approval.** As `moderator`, open a proposal that waits for moderation (`/newsroom/queue`) and pick
    the post kind **Newsroom story**: the workflows are listed for that kind only. For a Local story the
-   list offers the classic flow and the Harbor City News one, which is preselected. For the Sport proposal it offers the
-   classic flow and the Harbor Sport one.
-2. **Post workflows.** As `acme-admin`, open `/newsroom/admin/workflows`. As `sportlead`, open it again: only Harbor
+   list offers the classic flow and the Akhbar Al-Mahrousa one, which is preselected. For the Sport proposal it offers the
+   classic flow and the Mahrousa Sport one.
+2. **Post workflows.** As `acme-admin`, open `/newsroom/admin/workflows`. As `sportlead`, open it again: only Mahrousa
    Sport's entry can be changed.
 3. **A decision.** As `moderator`, open **My work** and the *Hand in* task of the tram story. Read what the answer will
    do, then answer. The run gives the post to the reviewer.
@@ -110,8 +124,8 @@ Run `demo.ps1 shift` first if the data is more than a few hours old.
    `.../sections/{unitId}/processing-time`.
 9. **Elsa Studio.** From `demo-links.html`, open the definitions and runs as `acme-admin`, in English and in Arabic
    (right to left; some texts stay English). The shipped workflows are read-only.
-10. **The press filter.** Open Studio as `sportlead`: Harbor Sport's workflow and runs, and the shipped system
-    workflows; nothing of Harbor City News.
+10. **The press filter.** Open Studio as `sportlead`: Mahrousa Sport's workflow and runs, and the shipped system
+    workflows; nothing of Akhbar Al-Mahrousa.
 11. **Public site and classic flow.** The links page lists the published stories in both languages, and the five
     classic projects at each stage.
 12. **The Workflow panel.** Open a run's post in the ContentDesigner studio and its **Workflow** pane
