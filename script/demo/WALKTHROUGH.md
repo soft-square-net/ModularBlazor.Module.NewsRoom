@@ -1,6 +1,6 @@
 # Guided walkthrough: the newsroom platform, module by module
 
-A hands-on tour for newsroom managers and editors. It uses the fictional **Harbor City News** and **Harbor Sport** that
+A hands-on tour for newsroom managers and editors. It uses the fictional **Akhbar Al-Mahrousa** and **Mahrousa Sport** that
 `demo.ps1 start` seeds (see [README.md](README.md) for starting the demo). Allow about an hour for the whole tour, or
 pick the modules you need.
 
@@ -36,7 +36,7 @@ nobody can act as another administrator. While acting you cannot start another s
 | `desk` | Dina Farouk | publishes, schedules or sends back |
 | `editor` | Erin Edwards | reviews in the classic flow |
 | `manager` | Magdi Nasser | runs the Local News section and its shifts |
-| `sportlead` | Samir Nabil | runs the Sport desk; sees only Harbor Sport |
+| `sportlead` | Samir Nabil | runs the Sport desk; sees only Mahrousa Sport |
 | `member` | Maged Adel | no rights, so Act as does not offer them (only people who hold rights are listed) |
 
 **Arabic / right to left.** Every module has an Arabic interface. Switch the language from the account menu under your avatar
@@ -51,7 +51,7 @@ module in Arabic.
 
 As **acme-admin**, open **Organization** (`/organization`).
 
-1. The tree: *Harbor City News* → *Editorial* (sector) → *Newsdesk* (department) → the sections **Local News**,
+1. The tree: *Akhbar Al-Mahrousa* → *Editorial* (sector) → *Newsdesk* (department) → the sections **Local News**,
    **Economy** and **Sport**.
 2. Open **Local News**: its people and their positions. Magdi Nasser is its *Manager*; Mona Haddad sits on the
    Newsdesk as *Planning moderator*.
@@ -77,12 +77,12 @@ As **acme-admin**, open **Organization** (`/organization`).
    section and submit. The proposal waits for moderation.
 2. **Act as `moderator`**: open **Moderation queue** (`/newsroom/queue`). Three seeded proposals are waiting, plus yours.
    Open one, choose the post kind **Newsroom story** and approve. The workflow list shows only those allowed for that
-   kind and press: for a Local story, *Desk flow (classic)* and the Harbor City News workflow (preselected).
+   kind and press: for a Local story, *Desk flow (classic)* and the Akhbar Al-Mahrousa workflow (preselected).
 3. Still as moderator, open **Projects** (`/newsroom/projects`): each approved story is a project with its stage
    (*In production*, *Ready for desk*, *Scheduled*, *Published*) and its end time (approval + the section's processing
    time: Local News 3 days).
 4. **Act as `manager`**: open **Post workflows** (`/newsroom/admin/workflows`) to see what each press may choose.
-   **Act as `sportlead`** on the same page: only Harbor Sport's entry can be changed.
+   **Act as `sportlead`** on the same page: only Mahrousa Sport's entry can be changed.
 
 ## 4. Contents: writing, review and locks
 
@@ -112,14 +112,14 @@ by itself; every step is traceable.
    time is one minute in this demo). Late work is flagged, never auto-published.
 6. As **acme-admin** (returned), open Elsa Studio from the links page: the workflow definitions (the shipped ones are
    read-only; copy one to change it) and the runs, in English and Arabic.
-7. **Act as `sportlead`** and open Studio: only Harbor Sport's workflow and the shared ones, nothing of Harbor City News.
+7. **Act as `sportlead`** and open Studio: only Mahrousa Sport's workflow and the shared ones, nothing of Akhbar Al-Mahrousa.
 
 ## 6. ContentDesigner: one story, four layouts
 
 *Why it matters:* editors lay out a story for mobile, desktop, AMP and apps without a developer, with checks that
 keep pages valid and fast.
 
-1. As **acme-admin**, open the studio for *Harbor festival returns this weekend* (link on the links page).
+1. As **acme-admin**, open the studio for *Corniche festival returns this weekend* (link on the links page).
 2. The canvas shows the post's parts (picture, summary, byline, date, text). Drag to reorder, change width and tone in
    **Properties**, switch views (mobile, desktop, AMP).
 3. **Explorer → Templates**: *Picture-led story* (the default for new news posts) and *Text-first brief*, both saved
@@ -145,13 +145,13 @@ permissions, and published pictures are served straight to the website.
 ## 8. Keywords: one vocabulary for every story
 
 *Why it matters:* consistent tags in two languages feed search engines (schema.org) and related-story lists, and stop
-"Harbour" / "Harbor" duplicates.
+"Iskandariya" / "Alexandria" duplicates.
 
-1. As **acme-admin**, open **Keywords** (`/keywords`): twelve concepts — places (*Harbor City*, *Old Port*),
-   organizations (*Harbor Ferries*, *Harbor City Library*), a team, an event, and topics.
-2. Search `harbour` (British spelling) or `مدينة الميناء`: the same concept is found, because alternate and hidden names
+1. As **acme-admin**, open **Keywords** (`/keywords`): twelve concepts — places (*Alexandria*, *Cairo*, *Eastern Harbour*),
+   organizations (*Corniche Ferries*, *Raml Public Library*), a team, an event, and topics.
+2. Search `Iskandariya` (the Arabic name in Latin letters) or `الإسكندرية`: the same concept is found, because alternate and hidden names
    count.
-3. Open *Harbor City*: English and Arabic names, alternate and hidden names, and its type (*City*) for
+3. Open *Alexandria*: English and Arabic names, alternate and hidden names, and its type (*City*) for
    search-engine markup.
 4. Open a published story in **Contents** → *Edit values* → *Search and sharing*: its keywords are these concepts,
    picked with the same dialog.
@@ -168,8 +168,6 @@ permissions, and published pictures are served straight to the website.
 
 ## Known gaps (found while verifying this tour)
 
-- Contents pages show people as user ids, not names: the lock holder, the assignee and the history. They do not look
-  names up yet (fixed in Module.Content PR #29, not merged). NewsRoom's boards show names, also while acting as someone.
 - Service clients (`elsa-workflows`, `contentdesigner-service`) appear in **Act as** as *Unknown user*.
 - Keywords are stored on the post but not yet written into the public page's markup.
 - Keyword type names stay in English in the Arabic interface.

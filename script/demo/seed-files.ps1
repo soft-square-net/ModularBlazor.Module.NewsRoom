@@ -34,24 +34,24 @@ foreach ($art in 'festival', 'ferry', 'library', 'football') {
 }
 
 # A press release with two versions: the timetable was corrected after it was first filed.
-$timetable = Write-Text 'ferry-timetable.txt' "Harbor Ferries (fictional) - press release`r`n`r`nElectric ferries join the morning route from Monday.`r`nFirst departure: 06:30 from the Old Port.`r`n"
+$timetable = Write-Text 'ferry-timetable.txt' "Corniche Ferries (fictional) - press release`r`n`r`nElectric ferries join the morning route from Monday.`r`nFirst departure: 06:30 from the Eastern Harbour.`r`n"
 Send-File $releases.id $timetable 'text/plain' | Out-Null
-$timetable = Write-Text 'ferry-timetable.txt' "Harbor Ferries (fictional) - press release (corrected)`r`n`r`nElectric ferries join the morning route from Monday.`r`nFirst departure: 06:15 from the Old Port (corrected from 06:30).`r`n"
+$timetable = Write-Text 'ferry-timetable.txt' "Corniche Ferries (fictional) - press release (corrected)`r`n`r`nElectric ferries join the morning route from Monday.`r`nFirst departure: 06:15 from the Eastern Harbour (corrected from 06:30).`r`n"
 Send-File $releases.id $timetable 'text/plain' 'Replace' | Out-Null
-Send-File $releases.id (Write-Text 'library-opening-hours.txt' "Harbor City Library (fictional)`r`n`r`nFrom next month the library stays open until 22:00 on weekdays.`r`n") 'text/plain' | Out-Null
+Send-File $releases.id (Write-Text 'library-opening-hours.txt' "Raml Public Library (fictional)`r`n`r`nFrom next month the library stays open until 22:00 on weekdays.`r`n") 'text/plain' | Out-Null
 
 # The brand kit: a simple logo and the house style notes.
 Add-Type -AssemblyName System.Drawing
-$logo = Join-Path $work 'harbor-city-news-logo.png'
+$logo = Join-Path $work 'akhbar-al-mahrousa-logo.png'
 $bitmap = New-Object System.Drawing.Bitmap(800, 300)
 $g = [System.Drawing.Graphics]::FromImage($bitmap)
 $g.SmoothingMode = 'AntiAlias'; $g.TextRenderingHint = 'AntiAlias'
 $g.Clear([System.Drawing.ColorTranslator]::FromHtml('#14557B'))
 $g.FillEllipse((New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml('#FFB703'))), 40, 60, 180, 180)
-$g.DrawString('Harbor City News', (New-Object System.Drawing.Font('Segoe UI', 40, [System.Drawing.FontStyle]::Bold)), [System.Drawing.Brushes]::White, 250, 110)
+$g.DrawString('Akhbar Al-Mahrousa', (New-Object System.Drawing.Font('Segoe UI', 40, [System.Drawing.FontStyle]::Bold)), [System.Drawing.Brushes]::White, 250, 110)
 $bitmap.Save($logo, [System.Drawing.Imaging.ImageFormat]::Png); $g.Dispose(); $bitmap.Dispose()
 Send-File $brand.id $logo 'image/png' | Out-Null
-Send-File $brand.id (Write-Text 'house-style.txt' "Harbor City News house style (demo)`r`n`r`n- Headlines: sentence case, at most 70 characters.`r`n- Arabic and English editions are written, not machine translated.`r`n- Every picture needs alternative text and a credit.`r`n") 'text/plain' | Out-Null
+Send-File $brand.id (Write-Text 'house-style.txt' "Akhbar Al-Mahrousa house style (demo)`r`n`r`n- Headlines: sentence case, at most 70 characters.`r`n- Arabic and English editions are written, not machine translated.`r`n- Every picture needs alternative text and a credit.`r`n") 'text/plain' | Out-Null
 
 # The photo desk is shared with the writer (edit) and the desk (view). Storage knows a person once they have opened Files.
 foreach ($who in 'writer', 'desk') { Api GET 'storage/roots' -as $who | Out-Null }

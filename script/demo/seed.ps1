@@ -117,8 +117,8 @@ function Add-PostWorkflow($key, $definition, [int] $version, $pressId, [bool] $i
 }
 $workflows = @{
     classic   = Add-PostWorkflow 'classic' 'newsroom-post' 2 $null $true                 # for every press
-    decisions = Add-PostWorkflow 'decisions' 'newsroom-run-post' 1 $PressId $true        # Harbor City News only
-    sport     = Add-PostWorkflow 'sport' 'sport-run-post' 1 $SportPressId $true          # Harbor Sport only
+    decisions = Add-PostWorkflow 'decisions' 'newsroom-run-post' 1 $PressId $true        # Akhbar Al-Mahrousa only
+    sport     = Add-PostWorkflow 'sport' 'sport-run-post' 1 $SportPressId $true          # Mahrousa Sport only
 }
 
 $state = [pscustomobject]@{ org = $org.id; local = $local.id; econ = $econ.id; sport = $sport.id; press = $PressId; sportPress = $SportPressId; postKind = $PostKind; subs = $subs; seeded = $false }
@@ -198,7 +198,7 @@ foreach ($story in $Data.public) {
     $design = Ok (Api GET "contentdesigner/posts/$($post.id)/design") 'read design'
     Ok (Api POST "contentdesigner/posts/$($post.id)/design/publish" @{ version = $design.Json.version }) 'publish design' | Out-Null
     # Two of the layouts become document templates that new designs of the kind can start from.
-    $template = @{ 'harbor-festival' = @('Picture-led story', 'Big picture first, then summary, byline, date and text.', $true)
+    $template = @{ 'corniche-festival' = @('Picture-led story', 'Big picture first, then summary, byline, date and text.', $true)
         'library-late-hours' = @('Text-first brief', 'Summary and text first; the picture follows.', $false) }[$story.slug]
     if ($template) {
         $t = Api POST "contentdesigner/posts/$($post.id)/design/save-as-template" @{ name = $template[0]; description = $template[1]; makeDefault = $template[2] }
@@ -272,7 +272,7 @@ foreach ($item in $Data.newsroom) {
 }
 foreach ($item in $Data.queue) { New-Proposal $item | Out-Null; Write-Host "  $($item.title) -> waiting for moderation" }
 $sportQueued = [pscustomobject]@{ category = 'sport'; title = $Data.sportQueue.title; body = $Data.sportQueue.body }
-New-Proposal $sportQueued | Out-Null; Write-Host "  $($sportQueued.title) -> waiting for moderation (Harbor Sport)"
+New-Proposal $sportQueued | Out-Null; Write-Host "  $($sportQueued.title) -> waiting for moderation (Mahrousa Sport)"
 
 Step 'Workflow runs with decisions'
 # Approved and given their contents while the switch is still off: the runs wait at "File the post", so every content

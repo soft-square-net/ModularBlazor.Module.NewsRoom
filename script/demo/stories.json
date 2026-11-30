@@ -1,5 +1,5 @@
 {
-  "organization": { "key": "harbor", "en": "Harbor City News", "ar": "أخبار مدينة الميناء" },
+  "organization": { "key": "mahrousa", "en": "Akhbar Al-Mahrousa", "ar": "أخبار المحروسة" },
   "units": {
     "sector": { "en": "Editorial", "ar": "قطاع التحرير" },
     "department": { "en": "Newsdesk", "ar": "ديسك الأخبار" },
@@ -7,8 +7,8 @@
     "econ": { "en": "Economy", "ar": "قسم الاقتصاد" }
   },
   "planningPosition": { "en": "Planning desk moderator", "ar": "منسق ديسك التخطيط" },
-  "press": "Harbor City News",
-  "sportPress": "Harbor Sport",
+  "press": "Akhbar Al-Mahrousa",
+  "sportPress": "Mahrousa Sport",
   "sportUnit": { "en": "Sport desk", "ar": "قسم الرياضة" },
   "reviewerRole": { "en": "Reviewer", "ar": "مراجع" },
   "workflows": {
@@ -21,15 +21,15 @@
     { "key": "decision", "title": "Tram line extension gets a start date", "body": "The transport office has named the month work on the tram extension begins.", "text": "Surveyors finish their last checks this week, and the first stretch of track is due to be laid near the station." },
     { "key": "approve", "title": "Clinic opens a weekend vaccination desk", "body": "Families can now book vaccinations on Saturdays.", "text": "The desk opens from nine until two, and parents can book by phone or walk in during the last hour." }
   ],
-  "overdue": { "title": "Swim team heads to the regional finals", "body": "The harbor swim team qualified for the regional finals." },
+  "overdue": { "title": "Swim team heads to the regional finals", "body": "The Alexandria swim team qualified for the regional finals." },
   "sportQueue": { "title": "Cycling club maps a family route", "body": "The club proposes a traffic-free weekend route for beginners." },
   "categories": { "local": { "en": "Local", "ar": "محليات" }, "econ": { "en": "Economy", "ar": "اقتصاد" }, "sport": { "en": "Sport", "ar": "رياضة" } },
   "postKindTitle": "Newsroom story",
   "public": [
     {
-      "slug": "harbor-festival", "category": "local", "art": "festival", "author": "Rami Saleh", "daysAgo": 1,
-      "en": { "title": "Harbor festival returns this weekend", "summary": "Three days of music, food and boat tours along the old quay.", "text": "The harbor festival opens on Friday evening with a free concert on the main stage. Organisers expect families to fill the quay all weekend, with local food stalls, short boat tours and a lantern parade on Saturday night." },
-      "ar": { "title": "مهرجان الميناء يعود نهاية هذا الأسبوع", "summary": "ثلاثة أيام من الموسيقى والطعام وجولات القوارب على الرصيف القديم.", "text": "يفتتح مهرجان الميناء مساء الجمعة بحفل مجاني على المسرح الرئيسي. ويتوقع المنظمون أن تملأ العائلات الرصيف طوال عطلة نهاية الأسبوع، مع أكشاك للمأكولات المحلية وجولات قصيرة بالقوارب وموكب للفوانيس مساء السبت." }
+      "slug": "corniche-festival", "category": "local", "art": "festival", "author": "Rami Saleh", "daysAgo": 1,
+      "en": { "title": "Corniche festival returns this weekend", "summary": "Three days of music, food and boat tours on the Eastern Harbour.", "text": "The Corniche festival opens on Friday evening with a free concert on the main stage. Organisers expect families to fill the Corniche all weekend, with local food stalls, short boat tours and a lantern parade on Saturday night." },
+      "ar": { "title": "مهرجان الكورنيش يعود نهاية هذا الأسبوع", "summary": "ثلاثة أيام من الموسيقى والطعام وجولات القوارب في الميناء الشرقي.", "text": "يفتتح مهرجان الكورنيش مساء الجمعة بحفل مجاني على المسرح الرئيسي. ويتوقع المنظمون أن تملأ العائلات الكورنيش طوال عطلة نهاية الأسبوع، مع أكشاك للمأكولات المحلية وجولات قصيرة بالقوارب وموكب للفوانيس مساء السبت." }
     },
     {
       "slug": "electric-ferries", "category": "econ", "art": "ferry", "author": "Wafa Karim", "daysAgo": 2,
@@ -38,21 +38,21 @@
     },
     {
       "slug": "library-late-hours", "category": "local", "art": "library", "author": "Rami Saleh", "daysAgo": 3,
-      "en": { "title": "City library stays open late", "summary": "Longer evenings on two days a week, with more study seats.", "text": "From next month the city library will stay open until nine on two evenings a week. Staff are adding study seats on the second floor and a quiet room that students can book online." },
-      "ar": { "title": "مكتبة المدينة تمدد ساعات عملها", "summary": "أمسيات أطول يومين في الأسبوع مع مقاعد دراسة إضافية.", "text": "اعتبارا من الشهر المقبل تبقى مكتبة المدينة مفتوحة حتى التاسعة مساء يومين في الأسبوع. ويضيف العاملون مقاعد للدراسة في الطابق الثاني وغرفة هادئة يمكن للطلاب حجزها عبر الإنترنت." }
+      "en": { "title": "Raml library stays open late", "summary": "Longer evenings on two days a week, with more study seats.", "text": "From next month the Raml Public Library will stay open until nine on two evenings a week. Staff are adding study seats on the second floor and a quiet room that students can book online." },
+      "ar": { "title": "مكتبة الرمل تمدد ساعات عملها", "summary": "أمسيات أطول يومين في الأسبوع مع مقاعد دراسة إضافية.", "text": "اعتبارا من الشهر المقبل تبقى مكتبة الرمل العامة مفتوحة حتى التاسعة مساء يومين في الأسبوع. ويضيف العاملون مقاعد للدراسة في الطابق الثاني وغرفة هادئة يمكن للطلاب حجزها عبر الإنترنت." }
     },
     {
       "slug": "youth-football-final", "category": "sport", "art": "football", "author": "Wafa Karim", "daysAgo": 4,
-      "en": { "title": "Youth final goes to penalties", "summary": "The northside team lifts the cup after a tense evening.", "text": "A packed ground watched the youth cup final finish level after extra time. The northside goalkeeper saved two penalties, and the team captain scored the winner." },
-      "ar": { "title": "نهائي الناشئين يُحسم بركلات الترجيح", "summary": "فريق الحي الشمالي يرفع الكأس بعد أمسية مثيرة.", "text": "تابع جمهور غفير نهائي كأس الناشئين الذي انتهى بالتعادل بعد الوقت الإضافي. وتصدى حارس الحي الشمالي لركلتي ترجيح قبل أن يسجل قائد الفريق ركلة الفوز." }
+      "en": { "title": "Youth final goes to penalties", "summary": "Corniche Youth lift the cup in Cairo after a tense evening.", "text": "A packed ground in Cairo watched the youth cup final finish level after extra time. The Corniche goalkeeper saved two penalties, and the team captain scored the winner." },
+      "ar": { "title": "نهائي الناشئين يُحسم بركلات الترجيح", "summary": "شباب الكورنيش يرفعون الكأس في القاهرة بعد أمسية مثيرة.", "text": "تابع جمهور غفير في القاهرة نهائي كأس الناشئين الذي انتهى بالتعادل بعد الوقت الإضافي. وتصدى حارس شباب الكورنيش لركلتي ترجيح قبل أن يسجل قائد الفريق ركلة الفوز." }
     }
   ],
   "newsroom": [
-    { "key": "published", "category": "local", "title": "New bike lanes open on the waterfront", "body": "The first protected bike lanes along the waterfront are open to riders.", "text": "The new lanes run from the old quay to the central station, with separate crossings at four junctions." },
+    { "key": "published", "category": "local", "title": "New bike lanes open on the Corniche", "body": "The first protected bike lanes along the Corniche are open to riders.", "text": "The new lanes run from the Eastern Harbour to Raml Station, with separate crossings at four junctions." },
     { "key": "scheduled", "category": "local", "title": "Marathon route announced for spring", "body": "The spring marathon will pass through the old town for the first time.", "text": "Organisers say road closures will be published two weeks before race day." },
     { "key": "ready", "category": "local", "title": "School garden feeds the lunch line", "body": "Pupils are growing vegetables that now appear on the school lunch menu.", "text": "The garden began as a science project and now supplies herbs and salad leaves twice a week." },
     { "key": "review", "category": "local", "title": "Water works to finish ahead of plan", "body": "Crews expect to reopen the main avenue earlier than announced.", "text": "The utility says the last section of pipe will be tested this week before the road is resurfaced." },
-    { "key": "writing", "category": "local", "title": "Night market returns to the old quay", "body": "Traders are preparing for the first night market of the season.", "text": "Notes from the traders' meeting: forty stalls are confirmed, opening hours still to be agreed." }
+    { "key": "writing", "category": "local", "title": "Night market returns to the Corniche", "body": "Traders are preparing for the first night market of the season.", "text": "Notes from the traders' meeting: forty stalls are confirmed, opening hours still to be agreed." }
   ],
   "queue": [
     { "category": "local", "title": "Volunteers restore the lighthouse garden", "body": "A neighbourhood group wants to reopen the garden around the lighthouse before summer." },

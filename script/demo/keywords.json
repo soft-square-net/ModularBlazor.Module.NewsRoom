@@ -1,23 +1,23 @@
 {
-  "comment": "The demo's keyword vocabulary (Keywords module): fictional places, organizations and people of Harbor City, plus real topics. Each story's keywords are the slugs under stories.",
+  "comment": "The demo's keyword vocabulary (Keywords module): real Egyptian cities and places, fictional organizations, plus real topics. Each story's keywords are the slugs under stories.",
   "concepts": [
-    { "slug": "harbor-city", "type": "City", "en": "Harbor City", "ar": "مدينة الميناء", "alt": ["Harbour City"], "hidden": ["harborcity"], "description": "The fictional coastal city the demo newsroom covers." },
-    { "slug": "old-port", "type": "Place", "en": "Old Port", "ar": "الميناء القديم", "alt": [], "hidden": [], "description": "The historic harbor district." },
-    { "slug": "harbor-ferries", "type": "Organization", "en": "Harbor Ferries", "ar": "عبّارات الميناء", "alt": ["Harbor Ferry Company"], "hidden": [], "description": "The city's ferry operator (fictional)." },
-    { "slug": "city-library", "type": "Organization", "en": "Harbor City Library", "ar": "مكتبة مدينة الميناء", "alt": ["City library"], "hidden": [], "description": "The central public library (fictional)." },
-    { "slug": "harbor-youth-fc", "type": "SportsTeam", "en": "Harbor Youth FC", "ar": "نادي شباب الميناء", "alt": [], "hidden": [], "description": "The city's youth football club (fictional)." },
-    { "slug": "harbor-festival", "type": "Event", "en": "Harbor Festival", "ar": "مهرجان الميناء", "alt": ["Harbour Festival"], "hidden": [], "description": "The yearly summer festival on the waterfront (fictional)." },
+    { "slug": "alexandria", "type": "City", "en": "Alexandria", "ar": "الإسكندرية", "alt": ["Iskandariya", "Alex"], "hidden": ["alexandria-eg"], "description": "The coastal city the demo newsroom covers." },
+    { "slug": "eastern-harbour", "type": "Place", "en": "Eastern Harbour", "ar": "الميناء الشرقي", "alt": ["Eastern Harbor"], "hidden": [], "description": "The historic harbour in central Alexandria." },
+    { "slug": "corniche-ferries", "type": "Organization", "en": "Corniche Ferries", "ar": "عبّارات الكورنيش", "alt": ["Corniche Ferry Company"], "hidden": [], "description": "The city's ferry operator (fictional)." },
+    { "slug": "raml-library", "type": "Organization", "en": "Raml Public Library", "ar": "مكتبة الرمل العامة", "alt": ["City library"], "hidden": [], "description": "A public library in Alexandria (fictional)." },
+    { "slug": "corniche-youth-fc", "type": "SportsTeam", "en": "Corniche Youth FC", "ar": "نادي شباب الكورنيش", "alt": [], "hidden": [], "description": "Alexandria's youth football club (fictional)." },
+    { "slug": "corniche-festival", "type": "Event", "en": "Corniche Festival", "ar": "مهرجان الكورنيش", "alt": ["Corniche Summer Festival"], "hidden": [], "description": "The yearly summer festival on the waterfront (fictional)." },
+    { "slug": "cairo", "type": "City", "en": "Cairo", "ar": "القاهرة", "alt": ["Al-Qahira"], "hidden": [], "description": "Egypt's capital." },
     { "slug": "public-transport", "type": "DefinedTerm", "en": "Public transport", "ar": "النقل العام", "alt": ["Transit"], "hidden": [], "description": "Buses, trams and ferries." },
     { "slug": "renewable-energy", "type": "DefinedTerm", "en": "Renewable energy", "ar": "الطاقة المتجددة", "alt": ["Clean energy"], "hidden": [], "description": "" },
     { "slug": "culture", "type": "DefinedTerm", "en": "Culture", "ar": "ثقافة", "alt": ["Arts"], "hidden": [], "description": "" },
     { "slug": "education", "type": "DefinedTerm", "en": "Education", "ar": "تعليم", "alt": [], "hidden": [], "description": "" },
-    { "slug": "football", "type": "DefinedTerm", "en": "Football", "ar": "كرة القدم", "alt": ["Soccer"], "hidden": [], "description": "" },
-    { "slug": "health", "type": "DefinedTerm", "en": "Health", "ar": "الصحة", "alt": [], "hidden": [], "description": "" }
+    { "slug": "football", "type": "DefinedTerm", "en": "Football", "ar": "كرة القدم", "alt": ["Soccer"], "hidden": [], "description": "" }
   ],
   "stories": {
-    "harbor-festival": ["harbor-festival", "harbor-city", "old-port", "culture"],
-    "electric-ferries": ["harbor-ferries", "public-transport", "renewable-energy", "harbor-city"],
-    "library-late-hours": ["city-library", "education", "culture", "harbor-city"],
-    "youth-football-final": ["harbor-youth-fc", "football", "harbor-city"]
+    "corniche-festival": ["corniche-festival", "alexandria", "eastern-harbour", "culture"],
+    "electric-ferries": ["corniche-ferries", "public-transport", "renewable-energy", "alexandria"],
+    "library-late-hours": ["raml-library", "education", "culture", "alexandria"],
+    "youth-football-final": ["corniche-youth-fc", "football", "cairo", "alexandria"]
   }
 }

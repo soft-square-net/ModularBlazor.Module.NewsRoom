@@ -130,9 +130,9 @@ function Write-Links {
     }
     $studio = "http://localhost:$env:DEMO_GATEWAY_PORT/studio/elsa/workflows"
     $html = @"
-<!doctype html><html><head><meta charset="utf-8"><title>Harbor City News demo</title>
+<!doctype html><html><head><meta charset="utf-8"><title>Akhbar Al-Mahrousa demo</title>
 <style>body{font:17px/1.6 system-ui,Segoe UI,sans-serif;max-width:860px;margin:40px auto;padding:0 20px}h2{margin-top:32px}</style></head><body>
-<h1>Harbor City News: demo links</h1>
+<h1>Akhbar Al-Mahrousa: demo links</h1>
 <h2>Newsroom application</h2><p><a href="$app/login">$app/login</a> (organisation: <b>acme</b>)</p>
 <h2>Public website (no sign-in)</h2><ul>$($rows -join "`n")</ul>
 <h2>Newsroom work in progress (sign in first)</h2><ul>$($work -join "`n")</ul>
