@@ -1,5 +1,5 @@
 // NewsRoom walkthrough demo app host (DEVELOPMENT ONLY, local machine): the platform with a YARP gateway, one core
-// pool, RabbitMQ, the Blazor client host and the public site host name. Start it with demo.ps1, which passes the ports
+// pool, RabbitMQ, the Blazor client host, Elsa Studio and the public site host name. Start it with demo.ps1, which passes the ports
 // and the generated passwords. Modules are NOT loaded from build output: install.ps1 uploads them.
 using Aspire.Hosting.Yarp;
 using Aspire.Hosting.Yarp.Transforms;
@@ -17,6 +17,7 @@ var Issuer = $"http://localhost:{IdentityPort}/";
 var ClientOrigin = $"http://localhost:{ClientPort}";
 var GatewayUrl = $"http://localhost:{GatewayPort}";
 var demoPassword = Setting("DEMO_PASSWORD");
+var studioFolder = Setting("DEMO_STUDIO_DIR");
 string[] siteHosts = ["acme.localhost"];
 
 var clientSecret = builder.AddParameter("elsa-client-secret", Setting("DEMO_ELSA_SECRET"), secret: true);
@@ -24,7 +25,6 @@ var clientSecret = builder.AddParameter("elsa-client-secret", Setting("DEMO_ELSA
 var tenantData = builder.AddPostgres("tenant-data").WithDataVolume("newsroomdemo-data");
 var tenantStore = tenantData.AddDatabase("TenantStore", databaseName: "PlaygroundTenants");
 var identityDb = tenantData.AddDatabase("identity-db", databaseName: "identity");
-var elsaDb = tenantData.AddDatabase("elsa-db", databaseName: "ElsaWorkflows");
 var broker = builder.AddRabbitMQ("broker");
 
 var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", launchProfileName: null)
@@ -37,6 +37,8 @@ var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", l
     .WithEnvironment("Cors__AllowedOrigins__1", ClientOrigin)
     .WithEnvironment("Identity__ElsaClient__ClientId", "elsa-workflows")
     .WithEnvironment("Identity__ElsaClient__ClientSecret", clientSecret)
+    // Registers Elsa Studio's two sign-in clients (the designer, and the read-only run viewer) for the gateway.
+    .WithStudioRedirects(GatewayUrl)
     .WithExtraPeople(demoPassword)
     .WithReference(identityDb, connectionName: "identity").WaitFor(identityDb)
     .WithHttpHealthCheck("/health");
@@ -59,12 +61,18 @@ var core = builder.AddProject<Projects.WebApi>("core", launchProfileName: null)
     .WithEnvironment("DatabaseServers__TenantStore__Provider", "PostgreSql")
     .WithReference(tenantData)
     .WithEnvironment("DatabaseServers__tenant-data__Provider", "PostgreSql")
-    .WithReference(elsaDb, connectionName: "elsa").WaitFor(elsaDb)
     .WithEnvironment("Identity__ElsaClient__ClientId", "elsa-workflows")
     .WithEnvironment("Identity__ElsaClient__ClientSecret", clientSecret)
     // Demo workaround for an open bug: the host erases these two Elsa settings when it has no value of its own.
     .WithEnvironment("Elsa__IdentityAuthority", Issuer)
     .WithEnvironment("Elsa__PlatformApiBaseUrl", GatewayUrl)
+    // One workflow engine per tenant: each tenant's workflows are in the "elsa" schema of its own PostgreSQL database.
+    .WithEnvironment("Modules__Settings__elsa__Elsa__PerTenantDatabases", "true")
+    // The press filter, to show press users limited to their own press. Off by default in the module and NOT approved
+    // for production: it also lets whole-tenant holders read more of runs (Module.Elsa, docs/content-workflows.md).
+    .WithEnvironment("Modules__Settings__elsa__Elsa__PressFilter", "true")
+    // Where the run timeline asks the record's module whether the caller may see the post.
+    .WithEnvironment("Runs__RecordCheckBaseUrl", GatewayUrl)
     .WithEnvironment("Auth__Authority", Issuer)
     .WithEnvironment("Auth__Audience", "modular-webapi")
     .WithEnvironment("Cors__AllowedOrigins__0", ClientOrigin)
@@ -93,12 +101,21 @@ var client = builder.AddProject<Projects.ModularBlazor_BlzWebClient>("blzwebclie
     .WithHttpEndpoint(port: ClientPort)
     .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development");
 
+var studio = builder.AddProject<Projects.StudioHost>("elsa-studio", launchProfileName: null)
+    .WithHttpEndpoint()
+    .WithEnvironment("DEMO_STUDIO_DIR", studioFolder);
+
 builder.AddYarp("gateway")
     .WithHostPort(GatewayPort)
     .WithConfiguration(yarp =>
     {
         var coreCluster = yarp.AddCluster("core", new object[] { core.GetEndpoint("http") });
         var clientHost = yarp.AddCluster(client.GetEndpoint("http"));
+
+        // Elsa Studio, on the same origin as /api/elsa/. Only the gateway itself and the Blazor client may frame it.
+        yarp.AddRoute("/studio/elsa/{**catch-all}", yarp.AddCluster(studio.GetEndpoint("http")))
+            .WithTransformPathRemovePrefix("/studio/elsa")
+            .WithTransformResponseHeader("Content-Security-Policy", $"frame-ancestors 'self' {ClientOrigin}", append: false);
 
         // The API host names (no order on any route).
         yarp.AddRoute("/hubs/live", coreCluster);
@@ -116,12 +133,21 @@ builder.AddYarp("gateway")
             .WithTransformRequestHeaderRemove("X-Tenant");
     })
     .WithReference(core).WaitFor(core)
-    .WithReference(client).WaitFor(client);
+    .WithReference(client).WaitFor(client)
+    .WithReference(studio).WaitFor(studio);
 
 builder.Build().Run();
 
 internal static class Playground
 {
+    public static IResourceBuilder<ProjectResource> WithStudioRedirects(this IResourceBuilder<ProjectResource> identity, string gateway)
+    {
+        foreach (var client in (string[])["ElsaStudioClient", "ElsaViewerClient"])
+            identity.WithEnvironment($"Identity__{client}__RedirectUris__0", gateway + "/studio/elsa/authentication/login-callback")
+                .WithEnvironment($"Identity__{client}__PostLogoutRedirectUris__0", gateway + "/studio/elsa/authentication/logout-callback");
+        return identity;
+    }
+
     // DEVELOPMENT ONLY: one acme member per newsroom role.
     public static IResourceBuilder<ProjectResource> WithExtraPeople(this IResourceBuilder<ProjectResource> identity, string password)
     {
@@ -130,6 +156,7 @@ internal static class Playground
             ("moderator@modular.local", "Mona Haddad"), ("reporter@modular.local", "Rami Saleh"),
             ("writer@modular.local", "Wafa Karim"), ("manager@modular.local", "Magdi Nasser"),
             ("desk@modular.local", "Dina Farouk"), ("member@modular.local", "Maged Adel"),
+            ("reviewer@modular.local", "Rana Aziz"), ("sportlead@modular.local", "Samir Nabil"),
         };
         for (var i = 0; i < people.Length; i++)
             identity.WithEnvironment($"Identity__Seed__Users__{i + 3}__Email", people[i].Email)
@@ -137,6 +164,14 @@ internal static class Playground
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__DisplayName", people[i].Name)
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__Memberships__0__Tenant", "acme")
                 .WithEnvironment($"Identity__Seed__Users__{i + 3}__Memberships__0__Role", "member");
+
+        // The super admin (seed user 0, admin@modular.local, platform-admin) sets up the organizations. Tenant
+        // permissions need a tenant, so it also joins acme as a tenant admin: signed in to acme it gets the admin
+        // grants below (ContentDesigner and the Elsa workflow permissions) to test and design the content workflows.
+        // Its tokens without a tenant stay platform-only.
+        identity.WithEnvironment("Identity__Seed__Users__0__Memberships__0__Tenant", "acme")
+            .WithEnvironment("Identity__Seed__Users__0__Memberships__0__Role", "tenant-admin")
+            .WithEnvironment("Identity__Seed__Users__0__Memberships__0__DisplayName", "Platform Admin (Acme)");
         return identity;
     }
 
@@ -152,11 +187,16 @@ internal static class Playground
         var grants = new (string Tenant, string Email, string[] Permissions)[]
         {
             ("acme", "acme-admin@modular.local", admin),
+            ("acme", "admin@modular.local", admin), // the super admin, in acme: see WithExtraPeople
             ("acme", "reporter@modular.local", ["newsroom.propose", "content.author", "dynamicfields.read", "org.read", "storage.access"]),
             ("acme", "moderator@modular.local", ["content.author", "dynamicfields.read", "org.read"]),
             ("acme", "writer@modular.local", ["content.author", "dynamicfields.read", "org.read", "storage.access"]),
             ("acme", "editor@modular.local", ["dynamicfields.read", "org.read"]),
             ("acme", "desk@modular.local", ["dynamicfields.read", "org.read"]),
+            ("acme", "reviewer@modular.local", ["dynamicfields.read", "org.read"]),
+            // The sport desk's head. Their workflow and NewsRoom rights are for the sport press only: seed.ps1 grants
+            // those through the API, since a development grant is always for the whole tenant.
+            ("acme", "sportlead@modular.local", ["dynamicfields.read", "org.read"]),
         };
         for (var g = 0; g < grants.Length; g++)
         {

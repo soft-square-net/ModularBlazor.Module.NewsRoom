@@ -9,7 +9,9 @@ New-Item -ItemType Directory -Force $zips, (Join-Path $data 'blobs') | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $gw = $Gateway.TrimEnd('/')
 $settings = @{
-    content         = @{ 'Content:ApiBaseUrl' = $gw; 'Content:Newsroom:WorkflowOwnsAssignment' = 'true'; 'Content:Newsroom:ReviewHandoverGrace' = '00:00:30' }
+    content         = @{ 'Content:ApiBaseUrl' = $gw; 'Content:Newsroom:WorkflowOwnsAssignment' = 'true'; 'Content:Newsroom:ReviewHandoverGrace' = '00:00:30'
+        # A content lock ends after 30 minutes without activity by default. Longer here, so the seeded one lasts a demo.
+        'Content:Locks:Timeout' = '08:00:00' }
     newsroom        = @{ 'NewsRoom:ApiBaseUrl' = $gw }
     storage         = @{ 'Storage:Local:Root' = (Join-Path $data 'blobs') }
     contentdesigner = @{

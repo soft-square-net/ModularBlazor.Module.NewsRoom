@@ -8,6 +8,21 @@
   },
   "planningPosition": { "en": "Planning desk moderator", "ar": "منسق ديسك التخطيط" },
   "press": "Harbor City News",
+  "sportPress": "Harbor Sport",
+  "sportUnit": { "en": "Sport desk", "ar": "قسم الرياضة" },
+  "reviewerRole": { "en": "Reviewer", "ar": "مراجع" },
+  "workflows": {
+    "classic": { "en": "Desk flow (classic)", "ar": "مسار الديسك التقليدي" },
+    "decisions": { "en": "Newsroom post with decisions", "ar": "خبر بقرارات خطوة بخطوة" },
+    "sport": { "en": "Sport post with decisions", "ar": "خبر رياضي بقرارات" }
+  },
+  "flows": [
+    { "key": "locked", "title": "Old bakery becomes a community kitchen", "body": "A closed bakery will reopen as a shared kitchen for local groups.", "text": "Draft: the ovens are being repaired. Opening date and booking rules still to be confirmed." },
+    { "key": "decision", "title": "Tram line extension gets a start date", "body": "The transport office has named the month work on the tram extension begins.", "text": "Surveyors finish their last checks this week, and the first stretch of track is due to be laid near the station." },
+    { "key": "approve", "title": "Clinic opens a weekend vaccination desk", "body": "Families can now book vaccinations on Saturdays.", "text": "The desk opens from nine until two, and parents can book by phone or walk in during the last hour." }
+  ],
+  "overdue": { "title": "Swim team heads to the regional finals", "body": "The harbor swim team qualified for the regional finals." },
+  "sportQueue": { "title": "Cycling club maps a family route", "body": "The club proposes a traffic-free weekend route for beginners." },
   "categories": { "local": { "en": "Local", "ar": "محليات" }, "econ": { "en": "Economy", "ar": "اقتصاد" }, "sport": { "en": "Sport", "ar": "رياضة" } },
   "postKindTitle": "Newsroom story",
   "public": [

@@ -1,12 +1,14 @@
 # NewsRoom walkthrough demo (DEVELOPMENT ONLY, local machine only).
 #   demo.ps1 start          start the platform; on the first run also build, install the modules and seed the demo data
 #   demo.ps1 shift          run on the day of a demo: puts the team on duty again (a shift lasts at most 24 hours)
+#   demo.ps1 unlock         the tenant admin force-unlocks the seeded locked content, with a reason
+#   demo.ps1 switch-off     turn Content's workflow switch off for acme (switch-on turns it on again)
 #   demo.ps1 stop           stop the platform and remove its containers (the data stays)
 #   demo.ps1 reset -Force   stop and DELETE the demo data, so that the next start seeds from nothing
 # -ReposRoot: the folder that holds Platform and the Module.* repositories side by side. By default it is the folder
 # that holds this repository; the script remembers the one you pass.
 param(
-    [ValidateSet('start', 'shift', 'stop', 'reset')] [string] $Command = 'start',
+    [ValidateSet('start', 'shift', 'unlock', 'switch-on', 'switch-off', 'stop', 'reset')] [string] $Command = 'start',
     [string] $ReposRoot,
     [switch] $Force
 )
@@ -47,7 +49,7 @@ function Set-DemoEnvironment {
     if (-not $root) { $root = Join-Path $demo '..\..\..' }
     $root = (Resolve-Path $root).Path
     $needed = @('Platform\src\WebApi\WebApi\WebApi.csproj', 'Module.NewsRoom\docs\proposal.default.json',
-        'Module.Site\src\WebApi.Modules.Site.Web', 'Module.Elsa\src\WebApi.Modules.Elsa.Infrastructure')
+        'Module.Site\src\WebApi.Modules.Site.Web', 'Module.Elsa\src\WebApi.Modules.Elsa.Infrastructure', 'Module.Elsa\studio\ElsaStudio.Host')
     $needed += $modules | ForEach-Object { "Module.$_\src\WebApi.Modules.$_.Web" }
     $missing = @($needed | Where-Object { -not (Test-Path (Join-Path $root $_)) })
     if ($missing.Count) {
@@ -68,6 +70,24 @@ function Set-DemoEnvironment {
     $secrets = Get-Content $secretsFile -Raw | ConvertFrom-Json
     $env:DEMO_PASSWORD = $secrets.password
     $env:DEMO_ELSA_SECRET = $secrets.elsaSecret
+    $env:DEMO_STUDIO_DIR = Join-Path $data 'studio\wwwroot'
+}
+# Elsa Studio is not part of the module's package: a deployment publishes it and serves it under /studio/elsa/.
+function Publish-Studio {
+    $settingsFile = Join-Path $env:DEMO_STUDIO_DIR 'appsettings.json'
+    if (-not (Test-Path (Join-Path $env:DEMO_STUDIO_DIR 'index.html'))) {
+        Write-Host 'publishing Elsa Studio'
+        dotnet publish (Join-Path $env:DEMO_REPOS 'Module.Elsa\studio\ElsaStudio.Host') -c Release -o (Join-Path $data 'studio') -v q -nologo -clp:ErrorsOnly
+        if ($LASTEXITCODE) { throw 'Publishing Elsa Studio failed.' }
+    }
+    # Studio signs in at the identity service; follow the port the platform's client is set up for.
+    $studio = Get-Content $settingsFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $authority = "http://localhost:$env:DEMO_IDENTITY_PORT/"
+    if ($studio.Authentication.OpenIdConnect.Authority -ne $authority) {
+        $studio.Authentication.OpenIdConnect.Authority = $authority
+        $studio | ConvertTo-Json -Depth 10 | Set-Content $settingsFile -Encoding UTF8
+        Remove-Item "$settingsFile.br", "$settingsFile.gz" -ErrorAction SilentlyContinue
+    }
 }
 function Build-Modules {
     $projects = @()
@@ -94,6 +114,10 @@ function Write-Links {
     $work = foreach ($w in $state.projects) {
         "<li>$(& $encode $w.title) <small>($($w.key))</small>: <a href='$app/newsroom/projects/$($w.projectId)'>project</a>, <a href='$app/contents/posts/$($w.postId)'>post</a>, <a href='$site/story/$($w.publicId)'>public page</a> <small>(works once published)</small></li>"
     }
+    $runRows = foreach ($w in $state.runs) {
+        "<li><b>$(& $encode $w.key)</b>: $(& $encode $w.title): <a href='$app/newsroom/projects/$($w.projectId)'>project</a>, <a href='$app/contents/posts/$($w.postId)'>post</a></li>"
+    }
+    $studio = "http://localhost:$env:DEMO_GATEWAY_PORT/studio/elsa/workflows"
     $html = @"
 <!doctype html><html><head><meta charset="utf-8"><title>Harbor City News demo</title>
 <style>body{font:17px/1.6 system-ui,Segoe UI,sans-serif;max-width:860px;margin:40px auto;padding:0 20px}h2{margin-top:32px}</style></head><body>
@@ -101,13 +125,19 @@ function Write-Links {
 <h2>Newsroom application</h2><p><a href="$app/login">$app/login</a> (organisation: <b>acme</b>)</p>
 <h2>Public website (no sign-in)</h2><ul>$($rows -join "`n")</ul>
 <h2>Newsroom work in progress (sign in first)</h2><ul>$($work -join "`n")</ul>
+<h2>Workflow runs with decisions (sign in first)</h2><ul>$($runRows -join "`n")</ul>
+<h2>Workflows</h2><ul>
+<li><a href="$app/my-work">My work</a>: the open decision tasks of whoever is signed in</li>
+<li><a href="$app/newsroom/admin/workflows">Post workflows</a>: what each press can choose at approval</li>
+<li>Elsa Studio: <a href="$studio/definitions?tenant=acme&amp;culture=en">definitions</a>, <a href="$studio/instances?tenant=acme&amp;culture=en">runs</a> &nbsp;|&nbsp; in Arabic (right to left): <a href="$studio/definitions?tenant=acme&amp;culture=ar">definitions</a>, <a href="$studio/instances?tenant=acme&amp;culture=ar">runs</a></li>
+</ul>
 </body></html>
 "@
     Set-Content -Path $linksFile -Value $html -Encoding UTF8
 }
 function Show-Accounts {
     $dev = Get-Content (Join-Path $env:DEMO_REPOS 'Platform\src\WebApi\Identity\WebApi.Identity.Server\appsettings.Development.json') -Raw | ConvertFrom-Json
-    $list = foreach ($role in 'reporter', 'moderator', 'writer', 'desk', 'editor', 'manager', 'acme-admin') {
+    $list = foreach ($role in 'reporter', 'moderator', 'writer', 'desk', 'editor', 'reviewer', 'manager', 'sportlead', 'member', 'acme-admin') {
         $email = "$role@modular.local"
         $user = $dev.Identity.Seed.Users | Where-Object Email -eq $email
         [pscustomobject]@{ Role = $role; Email = $email; Password = $(if ($user) { $user.Password } else { $env:DEMO_PASSWORD }) }
@@ -127,9 +157,17 @@ if ($Command -eq 'reset') {
     return
 }
 Set-DemoEnvironment
-if ($Command -eq 'shift') {
+if ($Command -in 'shift', 'unlock', 'switch-on', 'switch-off') {
     if (-not (Get-AppHost)) { throw 'The demo is not running: demo.ps1 start' }
-    & (Join-Path $demo 'shift.ps1')
+    if ($Command -eq 'shift') { & (Join-Path $demo 'shift.ps1'); return }
+    . (Join-Path $demo 'common.ps1')
+    if ($Command -eq 'unlock') {
+        if (-not $S.locked) { throw 'The demo has no locked content: is it seeded?' }
+        $r = Api POST "content/contents/$($S.locked.contentId)/lock/force" @{ reason = 'Demo: the tenant admin takes the lock off' }
+    }
+    else { $r = Api PUT 'content/workflow-settings' @{ commandsOnly = ($Command -eq 'switch-on') } }
+    if ($r.Status -ge 300) { throw "$Command failed: $(Show $r 600)" }
+    Write-Host "$Command -> $(Show $r 600)"
     return
 }
 
@@ -148,6 +186,7 @@ if (-not (Get-AppHost)) {
     dotnet build (Join-Path $demo 'newsroomdemo.csproj') -c Debug -v q -nologo -clp:ErrorsOnly
     if ($LASTEXITCODE) { throw 'The build failed.' }
     if (-not $state) { Build-Modules }
+    Publish-Studio
     Step 'Starting the platform'
     $p = Start-Process dotnet -ArgumentList 'run', '--project', "`"$(Join-Path $demo 'newsroomdemo.csproj')`"", '--no-build', '--launch-profile', 'dev' `
         -WorkingDirectory $demo -RedirectStandardOutput (Join-Path $demo 'apphost.log') -RedirectStandardError (Join-Path $demo 'apphost.err.log') -WindowStyle Hidden -PassThru

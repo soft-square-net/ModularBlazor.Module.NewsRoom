@@ -1,6 +1,7 @@
 # NewsRoom walkthrough demo
 
-A local, step-by-step live test of the newsroom with fictional data (Harbor City News). Development use only.
+A local, step-by-step live test of the newsroom with fictional data (Harbor City News and Harbor Sport).
+**Development use only.** It switches on things that are off by default; see [Switches](#switches-this-demo-changes).
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
@@ -8,13 +9,114 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
 
 | Command | What it does |
 | --- | --- |
-| `demo.ps1 start` | Starts the platform. The first run also builds, installs the modules and seeds the data |
-| `demo.ps1 shift` | Puts the team on duty again. Run it on the day of a demo: a shift lasts at most 24 hours |
+| `demo.ps1 start` | Starts the platform. The first run also builds, publishes Elsa Studio, installs the modules and seeds the data |
+| `demo.ps1 shift` | Puts the team on duty again and retakes the demo lock. Run it on the day of a demo: a shift lasts at most 24 hours |
+| `demo.ps1 unlock` | The tenant admin force-unlocks the seeded locked content, with a reason |
+| `demo.ps1 switch-off` / `switch-on` | Turns Content's workflow switch of tenant `acme` off or on |
 | `demo.ps1 stop` | Stops the platform. The data stays |
 | `demo.ps1 reset -Force` | Deletes the demo data, so that the next `start` seeds from nothing |
 
-`-ReposRoot <folder>` names the folder that holds `Platform` and the `Module.*` repositories side by side. By default
-it is the folder that holds this repository. `start` prints the accounts and writes `demo-links.html`.
+`start` prints the accounts and writes `demo-links.html`.
 
-The requirements, the walkthrough and the known issues are in the platform docs, **Tutorials > Walkthrough Step by step
-a live test for Newsroom** (`Platform/docs/astro-modular-blazor-docs/curved-chasm/src/content/docs/tutorials/newsroom-walkthrough.md`).
+## Requirements
+
+- Windows, the .NET 10 SDK, Docker Desktop, and `GITHUB_PACKAGES_TOKEN` (a classic token with `read:packages`) for the
+  module builds.
+- `Platform` and these repositories side by side, each on its up-to-date default branch: `Module.Organization`,
+  `Module.Shifts`, `Module.DynamicFields`, `Module.Content`, `Module.NewsRoom`, `Module.Storage`,
+  `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`. `-ReposRoot <folder>` names the folder that holds them; by
+  default it is the folder that holds this repository.
+- The ports of the platform's web client settings (identity 5090, gateway 5080 and 5081, client 5070) free.
+- Data from an older demo cannot be upgraded by the script: run `demo.ps1 reset -Force` first.
+
+## People
+
+All sign in to organisation `acme`. `start` prints their passwords.
+
+| Account (`@modular.local`) | Who | Main rights |
+| --- | --- | --- |
+| `reporter` | Rami Saleh | proposes stories |
+| `moderator` | Mona Haddad | approves proposals and chooses the workflow; owns the draft posts |
+| `writer` | Wafa Karim | shift role `writer`: writes contents |
+| `desk` | Dina Farouk | shift role `desk`: publishes and returns |
+| `editor` | Erin Edwards | shift role `editor`: reviews in the classic flow |
+| `reviewer` | Rana Aziz | shift role `reviewer`: reviews in the workflows with decisions |
+| `manager` | Magdi Nasser | manages the Local News section and its processing time; shift lead |
+| `sportlead` | Samir Nabil | manages the Sport desk; `workflow.*`, `newsroom.manage` and `content.return` (to see its posts) **for Harbor Sport only** |
+| `member` | Maged Adel | nothing: use for "must not see" checks |
+| `acme-admin` | Acme Admin | tenant admin |
+
+The platform administrator `admin@modular.local` is also a tenant admin of `acme`, with the workflow and
+ContentDesigner rights, so that one account can try the designers.
+
+## What is seeded
+
+| Where | Data |
+| --- | --- |
+| Presses | **Harbor City News** (categories Local, Economy) and **Harbor Sport** (Sport) |
+| Processing times | Harbor City News 2 days, its Local News section 3 days; Harbor Sport 12 hours, its Sport desk **1 minute** (to get an overdue task) |
+| Post workflows | every press: *Desk flow (classic)*, the default (`newsroom-post` 2). Harbor City News: *Newsroom post with decisions*, its default (`newsroom-run-post` 1). Harbor Sport: *Sport post with decisions*, its default (`sport-run-post` 1, a copy labelled for that press) |
+| Public site | four published stories in English and Arabic |
+| Classic flow | five stories: published, scheduled, ready for desk, in review, being written |
+| Waiting for moderation | two Harbor City News proposals and one Harbor Sport proposal |
+| Runs with decisions | the four below |
+
+| Run | Story | Where it stands |
+| --- | --- | --- |
+| `locked` | Old bakery becomes a community kitchen | the writer is writing and **holds the content's lock** |
+| `decision` | Tram line extension gets a start date | **open task** for the moderator: *Hand in* |
+| `approve` | Clinic opens a weekend vaccination desk | **ready to approve**: an open *Review* task for the reviewer |
+| `overdue` | Swim team heads to the regional finals | Harbor Sport; its *Hand in* task is **past due** a minute after it is asked |
+
+## Walkthrough
+
+Run `demo.ps1 shift` first if the data is more than a few hours old.
+
+1. **Choose a workflow at approval.** As `moderator`, open a proposal that waits for moderation (`/newsroom/queue`) and pick
+   the post kind **Newsroom story**: the workflows are listed for that kind only. For a Local story the
+   list offers the classic flow and the Harbor City News one, which is preselected. For the Sport proposal it offers the
+   classic flow and the Harbor Sport one.
+2. **Post workflows.** As `acme-admin`, open `/newsroom/admin/workflows`. As `sportlead`, open it again: only Harbor
+   Sport's entry can be changed.
+3. **A decision.** As `moderator`, open **My work** and the *Hand in* task of the tram story. Read what the answer will
+   do, then answer. The run gives the post to the reviewer.
+4. **Ready to approve.** As `reviewer`, open **My work** and the *Review* task of the clinic story. *Approve* goes on to a
+   *Publish* task for the desk (`desk`): publish now, schedule or send back. *Send back* asks for the content again.
+5. **Only the person asked may answer.** Copy a task's address and open it as `member`: nothing is shown.
+6. **Overdue.** As `moderator`, **My work** shows the swim team's task past its due time. Nothing is reassigned or
+   published because a task is late.
+7. **Locks.** As `desk`, try to change the bakery story's content: it says who holds the lock and until when. There is
+   no unlock button yet, so run `demo.ps1 unlock` (the tenant admin, with a reason; a unit's manager may do it too,
+   through `POST /api/content/contents/{id}/lock/force`). `demo.ps1 shift` takes the lock again. Seeded locks last
+   8 hours here (30 minutes by default).
+8. **Processing times.** A project's page shows its end time: approval time plus the section's time, else the press's.
+   There is no settings page yet; the routes are `/api/content/presses/{pressId}/processing-time` and
+   `.../sections/{unitId}/processing-time`.
+9. **Elsa Studio.** From `demo-links.html`, open the definitions and runs as `acme-admin`, in English and in Arabic
+   (right to left; some texts stay English). The shipped workflows are read-only.
+10. **The press filter.** Open Studio as `sportlead`: Harbor Sport's workflow and runs, and the shipped system
+    workflows; nothing of Harbor City News.
+11. **Public site and classic flow.** The links page lists the published stories in both languages, and the five
+    classic projects at each stage.
+12. **The Workflow panel.** Open a run's post in the ContentDesigner studio and its **Workflow** pane
+    (the tram story is `/contentdesigner/studio/{post number from My work}`). Whoever may see the post gets the run's steps
+    and due times; the project facts show only to people NewsRoom shows the project to. As `acme-admin`, **Diagram** opens
+    Elsa's read-only viewer. As `sportlead`, on the swim team's post, the pane shows the steps and **Diagram** but no
+    project facts, and the studio's other panes answer 403: this account has no ContentDesigner right.
+13. **The switch (do this last).** `demo.ps1 switch-off` releases every lock and gives the runs' posts back to the
+    manual rules; run workflows then wait. `demo.ps1 switch-on` turns it on again.
+
+## Switches this demo changes
+
+| Switch | Default | Here | Note |
+| --- | --- | --- | --- |
+| `Elsa:PerTenantDatabases` | off | on | each tenant's workflows are in the `elsa` schema of its own database (PostgreSQL only) |
+| `Elsa:PressFilter` | off | **on** | to show press users. **Not approved for production:** whole-tenant holders also read more of runs, web request activities are removed, and Elsa does not check that a press user may see the post itself |
+| Content's workflow switch (per tenant) | off | **on for `acme` only** | run workflows wait at their first step while it is off |
+| `Content:Locks:Timeout` | 30 minutes | 8 hours | so the seeded lock lasts a demo |
+
+## More
+
+The longer tutorial, written before the workflows with decisions, is in the platform docs, **Tutorials > Walkthrough
+Step by step a live test for Newsroom**
+(`Platform/docs/astro-modular-blazor-docs/curved-chasm/src/content/docs/tutorials/newsroom-walkthrough.md`).
