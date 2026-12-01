@@ -15,22 +15,22 @@ using soft.square.net.ModularBlazor.Abstractions.Shell;
 // "newsroom/proposals", not "newsroom": the menu marks a link by prefix, so "newsroom" would be marked on every page.
 [assembly: MenuLink("proposals", "My proposals", "newsroom/proposals", Parent = "newsroom", Icon = "lightbulb", Order = 10,
     Permissions = new[] { "newsroom.propose" })]
-[assembly: MenuLink("queue", "Moderation queue", "newsroom/queue", Parent = "newsroom", Icon = "rule", Order = 20,
+[assembly: MenuLink("queue", "Moderation queue", "newsroom/queue", Parent = "newsroom", Icon = "list-checks", Order = 20,
     Permissions = new[] { "newsroom.moderate" })]
 // The boards have addresses of their own, not under the lists': the menu marks a link by prefix.
-[assembly: MenuLink("moderation-board", "Moderation board", "newsroom/moderation-board", Parent = "newsroom", Icon = "view_kanban",
+[assembly: MenuLink("moderation-board", "Moderation board", "newsroom/moderation-board", Parent = "newsroom", Icon = "layout-grid",
     Order = 25, Permissions = new[] { "newsroom.moderate" })]
-[assembly: MenuLink("project-board", "Project board", "newsroom/project-board", Parent = "newsroom", Icon = "view_kanban",
+[assembly: MenuLink("project-board", "Project board", "newsroom/project-board", Parent = "newsroom", Icon = "layout-grid",
     Order = 35, Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
-[assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "article", Order = 30,
+[assembly: MenuLink("projects", "Post projects", "newsroom/projects", Parent = "newsroom", Icon = "file-text", Order = 30,
     Permissions = new[] { "newsroom.moderate", "newsroom.projects", "newsroom.workflow", "newsroom.propose" })]
-[assembly: MenuLink("workflows", "Post workflows", "newsroom/admin/workflows", Parent = "newsroom", Icon = "rule_settings", Order = 38,
+[assembly: MenuLink("workflows", "Post workflows", "newsroom/admin/workflows", Parent = "newsroom", Icon = "workflow", Order = 38,
     Permissions = new[] { "newsroom.manage" })]
-[assembly: MenuLink("bindings", "Workflow bindings", "newsroom/admin/bindings", Parent = "newsroom", Icon = "account_tree", Order = 40,
+[assembly: MenuLink("bindings", "Workflow bindings", "newsroom/admin/bindings", Parent = "newsroom", Icon = "network", Order = 40,
     Permissions = new[] { "newsroom.manage" })]
-[assembly: MenuLink("routing", "Routing rules", "newsroom/admin/routing", Parent = "newsroom", Icon = "alt_route", Order = 50,
+[assembly: MenuLink("routing", "Routing rules", "newsroom/admin/routing", Parent = "newsroom", Icon = "git-branch", Order = 50,
     Permissions = new[] { "newsroom.manage" })]
-[assembly: MenuLink("workload", "Workload", "newsroom/admin/workload", Parent = "newsroom", Icon = "groups", Order = 60,
+[assembly: MenuLink("workload", "Workload", "newsroom/admin/workload", Parent = "newsroom", Icon = "users", Order = 60,
     Permissions = new[] { "newsroom.manage", "newsroom.moderate", "newsroom.workflow" })]
 
 // A pane in another module's studio: the ContentDesigner lists it for the post it has open (the dock-panel contract), and
