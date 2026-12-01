@@ -38,7 +38,7 @@ public sealed class NewsRoomModule : IRuntimeModule
         // Integration event patterns this module handles: the host binds the module's queue to them at install.
         Subscriptions =
         [
-            UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostCategoriesChangedHandler.Pattern,
+            UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostUnpublishedHandler.Pattern, PostCategoriesChangedHandler.Pattern,
             .. ShiftEventsHandler.Patterns, WorkItemAssignedHandler.Pattern, WorkItemStateHandler.Pattern,
             .. ContentRemovedHandler.Patterns, .. LiveNudgeHandler.Patterns
         ],

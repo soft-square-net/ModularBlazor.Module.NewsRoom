@@ -98,7 +98,7 @@ InProduction    -> ReadyForDesk | NeedsModeration | Killed
 ReadyForDesk    -> InProduction | Scheduled | Published | NeedsModeration | Killed
 Scheduled       -> Published | NeedsModeration | Killed
 NeedsModeration -> Approved (the moderator's fix) | Killed
-Published, Killed: final
+Published, Killed: final for these moves (a take down in Content reopens a Published project)
 ```
 
 </div>
@@ -124,9 +124,12 @@ Published, Killed: final
     ثم ينتقل إلى `Scheduled` حين يقبله تصحيح المشرف من جديد والمنشور ما زال مجدولاً. وتبليغ خدمة مسارات العمل
     بحالة `InProduction` أو `ReadyForDesk` لمشروع `Scheduled` يعيد 409، كأي حالة لا يمكن الانتقال إليها.
   - المنشور الذي **رُفع من الجدولة** (أُلغيت جدولته، أو حرّره مكتب التحرير) ينقل مشروعه المجدول إلى `ReadyForDesk`،
-    والمنشور **المُعاد** إلى `InProduction`. ويشمل ذلك مشروعاً لم يكن له مسار عمل قط، ولا يبدأ له مسار حينها، لأن
+    والمنشور **المُعاد** ينقل المشروع `Scheduled` أو `ReadyForDesk` إلى `InProduction`. ويشمل ذلك مشروعاً لم يكن له مسار عمل قط، ولا يبدأ له مسار حينها، لأن
     `project-binding-available` لا يُرسل إلا للمشاريع `Approved`. ولا تغيّر غرفة الأخبار شيئاً في وحدة المحتوى هنا،
     ومسار العمل المنتظر على المنشور يقرر بنفسه ما يفعله.
+  - المنشور **المسحوب** أو الملغى نشره (`content.post-unpublished.v1`) يعيد مشروعه `Published` إلى `ReadyForDesk`، إذ لا
+    يصل إلى القراء شيء حتى ينشره مكتب التحرير من جديد. فيعود عملاً مفتوحاً، ويمكن للمشرف إلغاؤه. أما تحرير منشور منشور
+    فلا ينقل المشروع، لأن نسخته المنشورة تبقى.
   - **التصنيفات** المتغيرة تُنسخ إلى المشروع دون تغيير حالته.
 
 يقرأ المشروعَ مشرفو وحدة المقترح، وخدمة مسارات العمل، وحاملو `newsroom.projects` على القسم أو وحدة المقترح، وكاتب
@@ -366,7 +369,7 @@ Module.Elsa: غياب عنوان خدمة الهوية أو عنوان المن�
 يعرّف بيان الوحدة (manifest) صفحةَ **«عملي»** في المنصة بالنوع `project`:
 
 - صفحته `newsroom/projects/{id}`؛
-- وحالتاه المغلقتان `Published` و`Killed`، وهما الحالتان اللتان لا يغادرهما المشروع. أما المشروع `Scheduled` فيبقى مفتوحاً:
+- وحالتاه المغلقتان `Published` و`Killed`. والمشروع `Published` يُفتح من جديد حين يُسحب منشوره. أما المشروع `Scheduled` فيبقى مفتوحاً:
   إذ يمكن رفعه من الجدولة وإعادته إلى مكتب التحرير، أو إعادته إلى المشرف.
 
 لا تحذف غرفة الأخبار أي مشروع (فالملغى نهائياً يبقى مهمة مغلقة)، لذلك لا تنشر `newsroom.work-item-removed.v1`. ولا يُحذف

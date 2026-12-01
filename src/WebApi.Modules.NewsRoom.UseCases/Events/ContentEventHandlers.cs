@@ -33,6 +33,26 @@ public sealed class PostStateChangedHandler(IReadRepository<PostProject> project
 }
 
 /// <summary>
+/// <c>content.post-unpublished.v1</c>: a published project whose post was taken down goes back to the desk. Runs in the
+/// platform's inbox transaction, so it never saves.
+/// </summary>
+public sealed class PostUnpublishedHandler(IReadRepository<PostProject> projects, TimeProvider clock, ILogger<PostUnpublishedHandler> log)
+    : IIntegrationEventHandler
+{
+    public const string Pattern = ContentEventTypes.PostUnpublished;
+
+    public async Task HandleAsync(IntegrationEnvelope envelope, CancellationToken ct)
+    {
+        var gone = envelope.DataAs<PostUnpublished>();
+        // The specification tracks what it returns, so the platform saves the change with the inbox row.
+        foreach (var project in await projects.ListAsync(new ProjectsOfPostSpec(gone.PostId), ct))
+            if (project.ReflectUnpublished(gone.Version, gone.By, clock.GetUtcNow()))
+                log.LogInformation("Project {Project}: post {Post} was taken down in Content: {State}", project.Id, gone.PostId,
+                    project.State);
+    }
+}
+
+/// <summary>
 /// <c>content.post-categories-changed.v1</c>: a project keeps its post's categories. Whether its Section still serves them
 /// is checked by the workflow, which reports NeedsModeration when it does not.
 /// </summary>

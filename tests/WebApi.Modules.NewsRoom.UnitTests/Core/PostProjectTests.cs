@@ -338,6 +338,9 @@ public class PostProjectTests
     [InlineData(ProjectState.Scheduled, "Submitted", ProjectState.ReadyForDesk)]
     [InlineData(ProjectState.Scheduled, "InReview", ProjectState.ReadyForDesk)]
     [InlineData(ProjectState.Scheduled, "Returned", ProjectState.InProduction)]
+    [InlineData(ProjectState.ReadyForDesk, "Returned", ProjectState.InProduction)]
+    // The state alone never takes a publication back: an edit of a published post waits for the desk, and stays live.
+    [InlineData(ProjectState.Published, "AwaitingDeskReapproval", ProjectState.Published)]
     [InlineData(ProjectState.Scheduled, null, ProjectState.Scheduled)]
     [InlineData(ProjectState.NeedsModeration, "Approved", ProjectState.NeedsModeration)]
     public void ContentsPublicationIsFollowed(ProjectState from, string? postState, ProjectState expected)
@@ -347,6 +350,64 @@ public class PostProjectTests
         project.ReflectPostState(postState, 5, "desk", Now).ShouldBe(expected != from);
 
         project.State.ShouldBe(expected);
+    }
+
+    [Theory]
+    [InlineData(ProjectState.Published, ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Scheduled, ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Approved, ProjectState.Approved)]
+    [InlineData(ProjectState.InProduction, ProjectState.InProduction)]
+    [InlineData(ProjectState.NeedsModeration, ProjectState.NeedsModeration)]
+    [InlineData(ProjectState.ReadyForDesk, ProjectState.ReadyForDesk)]
+    [InlineData(ProjectState.Killed, ProjectState.Killed)]
+    public void ATakeDownReturnsAPublicationToTheDesk(ProjectState from, ProjectState expected)
+    {
+        var project = In(from);
+
+        project.ReflectUnpublished(5, "desk", Now).ShouldBe(expected != from);
+
+        project.State.ShouldBe(expected);
+        if (expected != from) project.StateReason.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ATakeDownAndItsStateNewsWorkInEitherOrder()
+    {
+        var stateFirst = In(ProjectState.Published);
+        stateFirst.ReflectPostState("AwaitingDeskReapproval", 6, "desk", Now).ShouldBeFalse();
+        stateFirst.ReflectUnpublished(6, "desk", Now).ShouldBeTrue();
+        stateFirst.State.ShouldBe(ProjectState.ReadyForDesk);
+
+        var takeDownFirst = In(ProjectState.Published);
+        takeDownFirst.ReflectUnpublished(6, "desk", Now).ShouldBeTrue();
+        takeDownFirst.ReflectPostState("AwaitingDeskReapproval", 6, "desk", Now).ShouldBeFalse();
+        takeDownFirst.ReflectUnpublished(6, "desk", Now).ShouldBeFalse(); // delivered again
+        takeDownFirst.State.ShouldBe(ProjectState.ReadyForDesk);
+    }
+
+    [Fact]
+    public void AnOlderTakeDownDoesNotUndoALaterPublication()
+    {
+        var project = In(ProjectState.ReadyForDesk);
+        project.ReflectPostState("Published", 9, "desk", Now).ShouldBeTrue();
+
+        project.ReflectUnpublished(7, "desk", Now).ShouldBeFalse();
+
+        project.State.ShouldBe(ProjectState.Published);
+    }
+
+    [Fact]
+    public void ATakenDownProjectCanBeKilledOrPublishedAgain()
+    {
+        var killed = In(ProjectState.Published);
+        killed.ReflectUnpublished(6, "desk", Now);
+        killed.Kill("moderator", "Legal", Now);
+        killed.State.ShouldBe(ProjectState.Killed);
+
+        var again = In(ProjectState.Published);
+        again.ReflectUnpublished(6, "desk", Now);
+        again.ReflectPostState("Published", 8, "desk", Now).ShouldBeTrue();
+        again.State.ShouldBe(ProjectState.Published);
     }
 
     [Fact]

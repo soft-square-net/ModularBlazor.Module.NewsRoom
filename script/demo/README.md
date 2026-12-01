@@ -124,8 +124,9 @@ Run `demo.ps1 shift` first if the data is more than a few hours old.
    `.../sections/{unitId}/processing-time`.
 9. **Elsa Studio.** From `demo-links.html`, open the definitions and runs as `acme-admin`, in English and in Arabic
    (right to left; some texts stay English). The shipped workflows are read-only.
-10. **The press filter.** Open Studio as `sportlead`: Mahrousa Sport's workflow and runs, and the shipped system
-    workflows; nothing of Akhbar Al-Mahrousa.
+10. **The press filter.** Open Studio as `sportlead`: Mahrousa Sport's workflow and the shipped system workflows;
+    nothing of Akhbar Al-Mahrousa. The runs list is empty for this account, by design: open a run from its post's
+    **Workflow** panel (step 12).
 11. **Public site and classic flow.** The links page lists the published stories in both languages, and the five
     classic projects at each stage.
 12. **The Workflow panel.** Open a run's post in the ContentDesigner studio and its **Workflow** pane
