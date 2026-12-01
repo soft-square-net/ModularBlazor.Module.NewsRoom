@@ -186,6 +186,36 @@ public sealed class ProjectLifecycleTests : IDisposable
             ContentEventTypes.PostStateChanged,
             new { feedType = "post", postId, version, postState = state, by = "desk", at = Start });
 
+    private Task PostUnpublishedAsync(int postId, int version) =>
+        _world.DeliverAsync(
+            r => new PostUnpublishedHandler(r, _world.Clock, NullLogger<PostUnpublishedHandler>.Instance),
+            ContentEventTypes.PostUnpublished,
+            new
+            {
+                postId, publicId = "p", version, reason = "takedown", postKind = "post.news", pressId = "press",
+                primaryCategoryId = "politics", categories = new[] { "politics" }, publicPath = "/news/p",
+                addresses = Array.Empty<object>(), languages = Array.Empty<string>(), ownerId = "author",
+                writerIds = Array.Empty<string>(), at = Start, by = "desk"
+            });
+
+    [Fact]
+    public async Task ATakeDownReachesThePublishedProjectOnce()
+    {
+        var project = await _world.ProjectAsync();
+        await PostStateAsync(project.PostId!.Value, "Published", 6);
+
+        await PostStateAsync(project.PostId!.Value, "AwaitingDeskReapproval", 7);
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("Published");
+        await PostUnpublishedAsync(project.PostId!.Value, 7);
+        await PostUnpublishedAsync(project.PostId!.Value, 7); // delivered again
+        await PostUnpublishedAsync(9999, 1);                  // not a project's post
+
+        (await _world.ReadAsync(project.Id)).State.ShouldBe("ReadyForDesk");
+        (await _world.OutboxAsync(NewsRoomEventTypes.ProjectStateChanged))
+            .Select(e => e.DataAs<ProjectStateChanged>())
+            .Count(c => c.PreviousState == "Published" && c.State == "ReadyForDesk").ShouldBe(1);
+    }
+
     [Fact]
     public async Task ContentsPublicationReachesTheProjectAndIsPublishedOn()
     {

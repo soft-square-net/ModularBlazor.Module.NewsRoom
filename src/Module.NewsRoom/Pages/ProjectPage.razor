@@ -115,14 +115,14 @@
         <p class="mud-typography mud-typography-body2">@L["No workflow has reported on this project yet."]</p>
         @if (CanAsk)
         {
-          <p class="mud-typography mud-typography-body2 nr-muted">@L["If it stays like this, check the workflow service's settings, then ask it again: once it has given up, it does not try again by itself. A project that already has a workflow does not get a second one."]</p>
+          <p class="mud-typography mud-typography-body2 nr-muted">@L["A workflow may already have started and be waiting, for example while the workflow switch in Contents is off: it then goes on by itself once the switch is on. If the switch is on and nothing changes, check the workflow service's settings, then ask it again: once it has given up on starting one, it does not try again by itself. A project that already has a workflow does not get a second one."]</p>
           <div class="nr-actions">
             <button type="button" class="mud-button-root mud-button-outlined mud-button-primary mud-button-medium" @onclick="AskForWorkflowAsync" disabled="@Busy">@L["Ask for the workflow again"]</button>
           </div>
         }
         else
         {
-          <p class="mud-typography mud-typography-body2 nr-muted">@L["If it stays like this, someone with newsroom.manage can ask the workflow service again."]</p>
+          <p class="mud-typography mud-typography-body2 nr-muted">@L["A workflow may already be waiting, for example while the workflow switch in Contents is off: it then goes on by itself once the switch is on. If the switch is on and nothing changes, someone with newsroom.manage can ask the workflow service again."]</p>
         }
       </section>
     }

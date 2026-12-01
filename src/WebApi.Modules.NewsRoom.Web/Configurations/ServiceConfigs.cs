@@ -54,6 +54,7 @@ public static class ServiceConfigs
         // Integration event handlers, by event type pattern; the same patterns are the manifest's Subscriptions.
         services.AddIntegrationHandler<UnitMovedHandler>(UnitMovedHandler.Pattern);
         services.AddIntegrationHandler<PostStateChangedHandler>(PostStateChangedHandler.Pattern);
+        services.AddIntegrationHandler<PostUnpublishedHandler>(PostUnpublishedHandler.Pattern);
         services.AddIntegrationHandler<PostCategoriesChangedHandler>(PostCategoriesChangedHandler.Pattern);
         foreach (var pattern in ShiftEventsHandler.Patterns) services.AddIntegrationHandler<ShiftEventsHandler>(pattern);
         services.AddIntegrationHandler<WorkItemAssignedHandler>(WorkItemAssignedHandler.Pattern);

@@ -11,8 +11,8 @@ public static class ProjectWorkItem
 {
     /// <summary>
     /// What the manifest declares for "My work": the project's page, and the states in which it needs no more work. Only
-    /// the two final states are closed: a Scheduled project can still be unscheduled back to the desk, or sent back to the
-    /// moderator.
+    /// Published and Killed are closed: a Scheduled project can still be unscheduled back to the desk, or sent back to the
+    /// moderator, and a Published one comes back to the desk when its post is taken down.
     /// <para>NewsRoom never deletes a project (a killed one stays, closed), so it publishes no work-item-removed. Whatever
     /// comes to delete one has to publish it in the same save.</para>
     /// </summary>

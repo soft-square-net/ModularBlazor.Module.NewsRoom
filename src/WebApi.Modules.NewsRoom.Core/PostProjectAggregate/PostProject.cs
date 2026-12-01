@@ -401,7 +401,8 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
     /// Content says the post changed its state (<c>content.post-state-changed.v1</c>). Content owns the post, so this is
     /// followed wherever it was done. A project is Scheduled for as long as its post is, also one still Approved: its
     /// workflow may not have started, or not reported yet. When the schedule is taken back, the project goes to the desk
-    /// (ReadyForDesk), or back InProduction with a returned post. Events arrive in any order; only a newer one counts.
+    /// (ReadyForDesk), or back InProduction with a returned post, also after the live version was taken down
+    /// (<see cref="ReflectUnpublished"/>). Events arrive in any order; only a newer one counts.
     /// Returns true when the project moved.
     /// </summary>
     public bool ReflectPostState(string? postState, int postVersion, string by, DateTimeOffset now)
@@ -415,7 +416,7 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
             "Published" when !IsFinal => ProjectState.Published,
             "Scheduled" when State is ProjectState.Approved or ProjectState.InProduction or ProjectState.ReadyForDesk =>
                 ProjectState.Scheduled,
-            "Returned" or "Draft" when State == ProjectState.Scheduled => ProjectState.InProduction,
+            "Returned" or "Draft" when State is ProjectState.Scheduled or ProjectState.ReadyForDesk => ProjectState.InProduction,
             "Approved" or "AwaitingDeskReapproval" or "Submitted" or "Accepted" or "InReview" when State == ProjectState.Scheduled =>
                 ProjectState.ReadyForDesk,
             _ => null
@@ -427,6 +428,30 @@ public sealed class PostProject : AggregateRoot<Guid>, ITenantOwned
             return false;
         }
         Move(state, by, null, now);
+        return true;
+    }
+
+    /// <summary>
+    /// Content says the post's live version was taken down or unpublished (<c>content.post-unpublished.v1</c>): readers
+    /// get nothing until the desk publishes it again, so a Published project goes back to the desk (ReadyForDesk). An
+    /// edit of a published post does not come here: its live version stays, and so does the project. The same save may
+    /// also send the post's new state, with the same version and in either order, so an event as new as the last one
+    /// counts. Returns true when the project moved.
+    /// </summary>
+    public bool ReflectUnpublished(int postVersion, string by, DateTimeOffset now)
+    {
+        if (postVersion < ContentStateVersion) return false;
+        ContentStateVersion = postVersion;
+        var wasScheduled = PostScheduled;
+        PostScheduled = false;
+        // Scheduled: the take down overtook the news of the publication, or cancelled a planned republication.
+        if (State is not (ProjectState.Published or ProjectState.Scheduled))
+        {
+            // A decision being made from the earlier value must not be saved over this one.
+            if (wasScheduled) Touch(now);
+            return false;
+        }
+        Move(ProjectState.ReadyForDesk, by, null, now);
         return true;
     }
 

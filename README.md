@@ -106,7 +106,7 @@ InProduction    -> ReadyForDesk | NeedsModeration | Killed
 ReadyForDesk    -> InProduction | Scheduled | Published | NeedsModeration | Killed
 Scheduled       -> Published | NeedsModeration | Killed
 NeedsModeration -> Approved (the moderator's fix) | Killed
-Published, Killed: final
+Published, Killed: final for these moves (a take down in Content reopens a Published project)
 ```
 
 These are the moves of the workflow and the moderator. The post's state in Content moves a project too (see below).
@@ -133,9 +133,12 @@ These are the moves of the workflow and the moderator. The post's state in Conte
     the post is still scheduled. A workflow report of `InProduction` or `ReadyForDesk` for a `Scheduled` project answers
     409, as for any state it cannot follow.
   - A post **taken off the schedule** (unscheduled, or edited by the desk) moves its `Scheduled` project to
-    `ReadyForDesk`; a **returned** one to `InProduction`. This also applies to a project that never had a workflow.
+    `ReadyForDesk`; a **returned** post moves a `Scheduled` or `ReadyForDesk` project to `InProduction`. This also applies to a project that never had a workflow.
     Such a project gets none then: `project-binding-available` is sent only for `Approved` projects. NewsRoom changes
     nothing in Content here; a workflow that waits on the post decides for itself what to do next.
+  - A post **taken down** or unpublished (`content.post-unpublished.v1`) moves its `Published` project back to
+    `ReadyForDesk`: readers get nothing until the desk publishes it again. It is open work again, and a moderator may
+    kill it. Editing a published post does not move the project, because its live version stays.
   - Changed **categories** are copied to the project without changing its state.
 
 A project is read by the moderators of its proposal's unit, the workflow, holders of `newsroom.projects` on its Section
@@ -391,8 +394,8 @@ carries the project's version as the item's `Sequence`.
 The manifest tells the platform's **My work** about the type `project`:
 
 - its page is `newsroom/projects/{id}`;
-- its closed states are `Published` and `Killed`, the two a project never leaves. A `Scheduled` project stays open: it
-  can be unscheduled back to the desk, or sent back to the moderator.
+- its closed states are `Published` and `Killed`. A `Published` project opens again when its post is taken down. A
+  `Scheduled` project stays open: it can be unscheduled back to the desk, or sent back to the moderator.
 
 NewsRoom never deletes a project (a killed one stays, as a closed item), so it publishes no
 `newsroom.work-item-removed.v1`. Only a draft proposal can be deleted, and a draft has no project.
