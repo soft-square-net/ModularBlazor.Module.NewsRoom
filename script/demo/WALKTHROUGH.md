@@ -69,6 +69,36 @@ As **acme-admin**, open **Organization** (`/organization`).
 3. **Act as `writer`**: **My shifts** shows the writer checked in, with the role *Writer*. The right to write
    (`content.author`) comes from that role, for this shift only.
 
+### Shift testing on the Economy desk
+
+*Why it matters:* the newsroom runs around the clock; the record must show who came, who was late, who left, what the
+outgoing lead handed over, and that rights end when a shift does, without anyone pressing a button.
+
+Run `demo.ps1 shift-scenarios` (about two minutes: it waits for the shift clock to mark an absence). It prints the
+four shifts and their pages. As **acme-admin**, open **Shifts** (`/shifts`) and pick the Economy desk:
+
+| Case | What to look at |
+| --- | --- |
+| 1. Handed over | Started six hours ago. The desk and the lead (Erin) came **late**, the writer is **absent** (marked by the clock an hour after the start). Erin wrote the **handover note** and checked the whole shift out: the two who came show *left early*, and their rights from it ended then |
+| 2. Running | Started a few minutes ago. The lead (Rami) is **late** (Economy counts late after 5 minutes, see below), he **checked the desk in** himself, the writer checked in and **left early**, the editor is still **expected** and will be marked absent an hour after the start |
+| 3. Closing | Ends five minutes after the script ran. Nobody checks out: about five minutes later the **clock checks both out automatically** and ends the shift. Refresh the page to see it change (it also reloads live) |
+| 4. Planned | Tonight's 22:00 shift, cloned from the **Night desk** template as a **draft**. The script prints the clone's warnings: one desk of two and no writer (and, since the demo's units have no time zone, that the times are UTC). Fill the rota and publish it, or leave it |
+
+1. Open **Attendance** (`/shifts/attendance`) for Economy: it overrides the module's thresholds (late after 5 minutes,
+   check-out grace 5 minutes). The other sections keep the defaults (10 and 15 minutes).
+2. Open **Templates** (`/shifts/templates`) for Economy: *Morning desk* 06:00, *Evening desk* 14:00 and *Night desk*
+   22:00, eight hours each, so they follow one another with no gap. Clone one into another day and read its warnings.
+3. **Act as `writer`**: **My shifts** shows the running shift as *left early* and the Local News shift as checked in: the
+   right to write Economy contents ended at the check-out; the Local News one goes on.
+4. **Act as `editor`**: on the running shift, *Check in*. The editor is now *late*, and the shift page shows it at once.
+5. As **acme-admin**, open **NewsRoom → Workload** (`/newsroom/admin/workload`) and pick Economy: the people checked in
+   to its running shifts now, the least loaded first. This is whom work goes to. After case 3 closes, its two people
+   drop off the list (Erin stays only if she checked in to the running shift in step 4).
+
+What the automated tests cover: the Shifts module's `Scenarios` tests play a whole desk day (a morning that hands over to
+an evening, and three templates round the clock), checking statuses, events and who may publish at every step. NewsRoom's
+`ShiftDayWorkloadTests` feed the same day's events to the workload, also shuffled and twice.
+
 ## 3. NewsRoom: from idea to published story
 
 *Why it matters:* every story has an owner, a stage and a deadline; nobody has to ask "where is that piece?"
