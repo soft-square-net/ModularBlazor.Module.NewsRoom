@@ -36,8 +36,11 @@
     }
     <LookupAutocomplete Lookup="@CategoriesLookup" Multiple="true" Parent="@(OnePress ? ChosenPress : null)"
                         Disabled="@(Disabled || (OnePress && ChosenPress is null))"
-                        Placeholder="@(OnePress && ChosenPress is null ? L["Choose the press first"].Value : L["Type to find a category"].Value)"
-                        Values="Items" ValuesChanged="PickedAsync" />
+                        Placeholder="@L["Type to find a category"].Value" Values="Items" ValuesChanged="PickedAsync" />
+    @if (OnePress && ChosenPress is null)
+    {
+      <div class="mud-input-helper-text">@L["Choose the press first"]</div>
+    }
   }
   @{ List<string> unknown = Names.Categories.Count == 0 ? []
        : Chosen.Where(id => OnePress && ChosenPress is { } p ? !Names.HasCategory(p, id) : !Names.KnowsCategory(id)).ToList(); }
