@@ -14,7 +14,9 @@ public sealed record ProjectChoice(string PostKind, Guid SectionId, string Secti
 /// <summary>
 /// Checks a moderator's choices before anything is saved, so a project is not made that Content or the workflow could never
 /// carry out: the kind is a published root post field (DynamicFields), the unit a Section of the tenant (Organization) and
-/// the categories exist in one press (Content). Whether the Section serves the categories is the workflow's check, which
+/// the categories exist in one press (Content). A Content category id is a Taxonomies term id, and one term can be a
+/// category of several presses: the press is the one given, else the only press that has every category, else (a
+/// correction) the project's own press when it has them all; otherwise the line has to say which. Whether the Section serves the categories is the workflow's check, which
 /// leads to NeedsModeration, not to a refusal here.
 /// <para>The answers are cached for the request, so ten lines ask each service once.</para>
 /// </summary>
@@ -22,16 +24,18 @@ public sealed class ProjectChoices(IPostKinds kinds, IContentPosts content, IUni
     ILogger<ProjectChoices> log)
 {
     private IReadOnlyList<PostKindInfo>? _kinds;
-    private Dictionary<string, string>? _presses;
+    private Dictionary<string, HashSet<string>>? _presses;
     private readonly Dictionary<(string Press, Guid Section), TimeSpan> _times = [];
     private readonly Dictionary<Guid, UnitInfo?> _units = [];
 
     /// <summary>
-    /// 400 naming the field (<c>{at}.postKind</c>, <c>{at}.sectionId</c>, <c>{at}.categories</c>) for a bad choice, 503
-    /// when a service cannot answer.
+    /// 400 naming the field (<c>{at}.postKind</c>, <c>{at}.sectionId</c>, <c>{at}.categories</c>, <c>{at}.pressId</c>) for
+    /// a bad choice, 503 when a service cannot answer.
     /// </summary>
+    /// <param name="pressId">The press the categories are of; null: found from them (see the class).</param>
+    /// <param name="preferredPress">A correction's current press: taken when the categories are in it and in others too.</param>
     public async Task<Result<ProjectChoice>> CheckAsync(string? postKind, Guid sectionId, IReadOnlyList<string>? categories, string at,
-        CancellationToken ct)
+        CancellationToken ct, string? pressId = null, string? preferredPress = null)
     {
         var kind = postKind?.Trim() ?? "";
         var wanted = (categories ?? []).Select(c => c?.Trim() ?? "").Where(c => c.Length > 0).Distinct(StringComparer.Ordinal).ToList();
@@ -52,13 +56,15 @@ public sealed class ProjectChoices(IPostKinds kinds, IContentPosts content, IUni
             if (type.Length > 0 && !string.Equals(unit.TypeKey, type, StringComparison.OrdinalIgnoreCase))
                 return Bad($"{at}.sectionId", $"The unit {UnitPaths.Id(sectionId)} is not a Section (its type is '{unit.TypeKey}').");
 
-            _presses ??= (await content.CategoriesAsync(ct)).ToDictionary(c => c.Id, c => c.PressId, StringComparer.Ordinal);
+            _presses ??= (await content.CategoriesAsync(ct))
+                .GroupBy(c => c.Id, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Select(c => c.PressId).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
             var unknown = wanted.Where(c => !_presses.ContainsKey(c)).ToList();
             if (unknown.Count > 0) return Bad($"{at}.categories", $"Content has no category {string.Join(", ", unknown.Select(c => $"'{c}'"))}.");
-            if (wanted.Select(c => _presses[c]).Distinct(StringComparer.Ordinal).Count() > 1)
-                return Bad($"{at}.categories", "A post's categories are all of one press.");
 
-            return new ProjectChoice(kind, unit.Id, unit.Path, wanted, _presses[wanted[0]]);
+            var press = PressOf(wanted, pressId?.Trim(), preferredPress, _presses, out var problem);
+            if (press is null) return Bad(problem!.Value.Field.Length == 0 ? $"{at}.categories" : $"{at}.{problem.Value.Field}", problem.Value.Message);
+            return new ProjectChoice(kind, unit.Id, unit.Path, wanted, press);
         }
         catch (Exception e) when (e is PostKindsUnavailableException or UnitLookupUnavailableException or ContentUnavailableException
                                       or ContentRefusedException)
@@ -84,6 +90,31 @@ public sealed class ProjectChoices(IPostKinds kinds, IContentPosts content, IUni
             log.LogWarning(e, "The processing time of press {Press} could not be read: {Reason}", choice.PressId, e.Message);
             return Result<TimeSpan>.Unavailable($"Content did not say how long the post gets ({e.Message}); try again later.");
         }
+    }
+
+    /// <summary>The press of the categories (see the class), or null and why.</summary>
+    public static string? PressOf(IReadOnlyList<string> categories, string? pressId, string? preferredPress,
+        IReadOnlyDictionary<string, HashSet<string>> presses, out (string Field, string Message)? problem)
+    {
+        problem = null;
+        if (!string.IsNullOrEmpty(pressId))
+        {
+            var missing = categories.Where(c => !presses[c].Contains(pressId)).ToList();
+            if (missing.Count == 0) return pressId;
+            problem = ("pressId", $"Press '{pressId}' has no category {string.Join(", ", missing.Select(c => $"'{c}'"))}.");
+            return null;
+        }
+        var common = new HashSet<string>(presses[categories[0]], StringComparer.Ordinal);
+        foreach (var category in categories.Skip(1)) common.IntersectWith(presses[category]);
+        if (common.Count == 1) return common.First();
+        if (common.Count == 0)
+        {
+            problem = ("", "A post's categories are all of one press.");
+            return null;
+        }
+        if (preferredPress is not null && common.Contains(preferredPress)) return preferredPress;
+        problem = ("pressId", $"The categories are in several presses ({string.Join(", ", common.Order(StringComparer.Ordinal))}): say which press (pressId).");
+        return null;
     }
 
     private static Result<ProjectChoice> Bad(string field, string message) =>

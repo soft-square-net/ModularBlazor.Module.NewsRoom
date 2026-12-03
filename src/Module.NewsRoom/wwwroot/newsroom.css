@@ -70,7 +70,7 @@
 .nr-check { display: inline-flex; gap: 6px; align-items: center; color: var(--mud-palette-text-primary); }
 .nr-check input { accent-color: var(--mud-palette-primary); }
 .nr-categories { border: 0; padding: 0; margin-inline: 0; min-width: 0; }
-.nr-press { margin-block-end: 8px; }
+.nr-press-choice { display: grid; gap: 4px; margin-block-end: 8px; max-inline-size: 320px; }
 .nr-primary { display: block; max-width: 24rem; }
 .nr-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block-start: 8px; }
 .nr-confirm { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }

@@ -10,7 +10,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 /// <summary>One post the proposal becomes.</summary>
 /// <param name="Categories">The primary one first; none: the proposal's suggested categories.</param>
 /// <param name="WorkflowId">A workflow listed for the post's kind and press; none: the default.</param>
-public sealed record ApprovalLine(string? PostKind, Guid SectionId, IReadOnlyList<string>? Categories, int? WorkflowId = null);
+/// <param name="PressId">The press the categories are of; needed only when they are all categories of several presses.</param>
+public sealed record ApprovalLine(string? PostKind, Guid SectionId, IReadOnlyList<string>? Categories, int? WorkflowId = null,
+    string? PressId = null);
 
 /// <summary>
 /// A moderator approves a submitted proposal into one or more posts. The approval, its projects and their events are one
@@ -44,7 +46,7 @@ public sealed class ApproveProposalHandler(IRepository<Proposal> proposals, IRep
             if (lines[i] is not { } line)
                 return Result<ApprovalDto>.Invalid(new ValidationError($"projects[{i}]", "The line is empty."));
             var categories = line.Categories is { Count: > 0 } own ? own : proposal.SuggestedCategories;
-            var checkedLine = await choices.CheckAsync(line.PostKind, line.SectionId, categories, $"projects[{i}]", ct);
+            var checkedLine = await choices.CheckAsync(line.PostKind, line.SectionId, categories, $"projects[{i}]", ct, line.PressId);
             if (!checkedLine.IsSuccess) return checkedLine.Map(_ => default(ApprovalDto)!);
             var workflow = await workflows.SelectAsync(checkedLine.Value.PostKind, checkedLine.Value.PressId, line.WorkflowId,
                 $"projects[{i}]", ct);

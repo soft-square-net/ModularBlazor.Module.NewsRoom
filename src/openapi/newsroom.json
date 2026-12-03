@@ -1637,6 +1637,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "pressId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1835,6 +1841,12 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "pressId": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

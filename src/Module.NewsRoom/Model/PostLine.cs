@@ -8,6 +8,9 @@ public sealed class PostLine
     public Guid? SectionId { get; set; }
     public List<string> Categories { get; set; } = [];
 
+    /// <summary>The press the categories are of (a category id is a term that several presses can have); null: not known.</summary>
+    public string? Press { get; set; }
+
     /// <summary>The listed workflow the moderator picked; null: the preselected one, when there is one.</summary>
     public int? WorkflowId { get; set; }
 

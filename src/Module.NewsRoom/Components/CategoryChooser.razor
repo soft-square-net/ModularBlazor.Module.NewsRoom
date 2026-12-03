@@ -1,6 +1,11 @@
+@using soft.square.net.ModularBlazor.Abstractions.Lookups
+
 @*
-  Chooses Content categories by name, grouped by press. For a post (OnePress) the categories are of one press and the
-  first one chosen is the primary; it can be changed. When Content's list cannot be read, the ids are typed.
+  Chooses Content categories with MudTail's lookup autocomplete (Content's lookup content.categories): type, pick, and
+  the chosen ones show as chips. A category id is a Taxonomies term that several presses can have, so for a post
+  (OnePress) the press is chosen first and the lookup lists that press's categories only (its parent is the press); the
+  first category chosen is the primary, and it can be changed. A proposal's suggestions are ids of any press. When
+  Content's list cannot be read, the ids are typed (the press is then left to the server).
 *@
 
 <fieldset class="nr-field nr-categories" disabled="@Disabled">
@@ -14,24 +19,28 @@
   }
   else
   {
-    @foreach (var press in Names.Categories.GroupBy(c => c.PressId))
+    @if (OnePress)
     {
-      <div class="nr-press">
-        <span class="mud-typography mud-typography-caption nr-muted">@Names.Press(press.Key)</span>
-        <div class="nr-checks">
-          @foreach (var category in press.OrderBy(c => Names.Category(c.Id), StringComparer.CurrentCulture))
-          {
-            <label class="nr-check">
-              <input type="checkbox" checked="@Chosen.Contains(category.Id)" @onchange="e => ToggleAsync(category.Id, e.Value is true)"
-                     disabled="@(!Chosen.Contains(category.Id) && Chosen.Count >= Max)" />
-              @Names.Category(category.Id)
-            </label>
-          }
-        </div>
-      </div>
+      <label class="nr-press-choice">
+        <span class="mud-input-label">@L["Press"]</span>
+        <span class="mud-input-wrapper mud-input-wrapper--select">
+          <select class="mud-input-slot" value="@(ChosenPress ?? "")" @onchange="e => ChangePressAsync(e.Value?.ToString())">
+            <option value="">@L["Choose…"]</option>
+            @foreach (var press in PressIds)
+            {
+              <option value="@press">@Names.Press(press)</option>
+            }
+          </select>
+        </span>
+      </label>
     }
+    <LookupAutocomplete Lookup="@CategoriesLookup" Multiple="true" Parent="@(OnePress ? ChosenPress : null)"
+                        Disabled="@(Disabled || (OnePress && ChosenPress is null))"
+                        Placeholder="@(OnePress && ChosenPress is null ? L["Choose the press first"].Value : L["Type to find a category"].Value)"
+                        Values="Items" ValuesChanged="PickedAsync" />
   }
-  @{ var unknown = Chosen.Where(id => Names.Categories.Count > 0 && Names.PressOf(id) is null).ToList(); }
+  @{ List<string> unknown = Names.Categories.Count == 0 ? []
+       : Chosen.Where(id => OnePress && ChosenPress is { } p ? !Names.HasCategory(p, id) : !Names.KnowsCategory(id)).ToList(); }
   @if (unknown.Count > 0)
   {
     <div class="mud-input-helper-text nr-error">
@@ -48,7 +57,7 @@
         <select class="mud-input-slot" value="@Chosen[0]" @onchange="e => ChosenChanged.InvokeAsync(CategoryChoice.MakePrimary(Chosen, e.Value?.ToString() ?? Chosen[0]))">
           @foreach (var id in Chosen)
           {
-            <option value="@id">@Names.Category(id)</option>
+            <option value="@id">@Names.Category(id, ChosenPress)</option>
           }
         </select>
       </span>
@@ -57,21 +66,59 @@
 </fieldset>
 
 @code {
+  /// <summary>Content's lookup of categories: key = category id, parent = press id.</summary>
+  public const string CategoriesLookup = "content.categories";
+
   [Parameter, EditorRequired] public Names Names { get; set; } = default!;
   [Parameter, EditorRequired] public IReadOnlyList<string> Chosen { get; set; } = [];
   [Parameter] public EventCallback<List<string>> ChosenChanged { get; set; }
   [Parameter, EditorRequired] public string Label { get; set; } = "";
   [Parameter] public bool OnePress { get; set; }
+  /// <summary>For a post: the press of <see cref="Chosen"/>; null: the one press that has them all, if there is one.</summary>
+  [Parameter] public string? Press { get; set; }
+  [Parameter] public EventCallback<string?> PressChanged { get; set; }
   [Parameter] public bool Disabled { get; set; }
   [Parameter] public int Max { get; set; } = 20;
   [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
 
-  private Task ToggleAsync(string id, bool on)
+  // The chips: kept as one list while the choice is the same, so the autocomplete is not sent them again on every render.
+  private IReadOnlyList<LookupItem> _items = [];
+  private string _itemsFor = "";
+
+  private string? ChosenPress => Press ?? Names.CommonPress(Chosen);
+
+  private IEnumerable<string> PressIds =>
+    Names.Presses.Select(p => p.Id).Concat(Names.Categories.Select(c => c.PressId)).Distinct(StringComparer.Ordinal);
+
+  private IReadOnlyList<LookupItem> Items
   {
-    // A proposal's suggestions may span presses; a post's categories are of one.
-    var next = OnePress ? CategoryChoice.Toggle(Chosen, id, on, Names.PressOf)
-      : [.. Chosen.Where(c => c != id), .. on ? new[] { id } : []];
-    return ChosenChanged.InvokeAsync(next);
+    get
+    {
+      var press = OnePress ? ChosenPress : null;
+      var key = $"{press}|{string.Join(",", Chosen)}|{Names.Arabic}";
+      if (key != _itemsFor)
+      {
+        _itemsFor = key;
+        _items = [.. Chosen.Select(id => new LookupItem(id, Names.Category(id, press)))];
+      }
+      return _items;
+    }
+  }
+
+  private async Task ChangePressAsync(string? press)
+  {
+    press = string.IsNullOrEmpty(press) ? null : press;
+    if (press == ChosenPress) return;
+    // A post's categories are of one press: another press starts over.
+    await PressChanged.InvokeAsync(press);
+    await ChosenChanged.InvokeAsync([]);
+  }
+
+  private Task PickedAsync(IReadOnlyList<LookupItem> picked)
+  {
+    // The autocomplete adds at the end, so the first one stays the primary.
+    var ids = picked.Select(i => i.Key).Where(k => k.Length > 0).Distinct(StringComparer.Ordinal).Take(Max).ToList();
+    return ChosenChanged.InvokeAsync(ids);
   }
 
   private Task Typed(ChangeEventArgs e) => ChosenChanged.InvokeAsync(

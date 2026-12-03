@@ -76,7 +76,7 @@
 </div>
 
 <CategoryChooser Names="Names" Chosen="Line.Categories" ChosenChanged="ChangeCategoriesAsync" Label="@(L["Categories"].Value + " *")"
-                 OnePress="true" L="L" />
+                 OnePress="true" Press="@Line.Press" PressChanged="p => Line.Press = p" L="L" />
 
 <WorkflowSelect Id="@($"nr-workflow-{_uid}")" Options="_options" Value="Line.WorkflowId" ValueChanged="PickWorkflowAsync"
                 Names="Names" L="L" />
@@ -106,7 +106,7 @@
 
   private async Task LoadWorkflowsAsync()
   {
-    var press = Line.Categories.Count > 0 ? Names.PressOf(Line.Categories[0]) : null;
+    var press = Line.Categories.Count == 0 ? null : Line.Press ?? Names.CommonPress(Line.Categories);
     var wanted = ChoosesWorkflow && Line.Kind.Length > 0 && press is not null
                  && (Keeps is not { } kept || kept.Kind != Line.Kind || kept.Press != press);
     var key = wanted ? $"{Line.Kind}|{press}" : "";

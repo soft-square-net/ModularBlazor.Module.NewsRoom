@@ -103,7 +103,7 @@
   private string UnitName(Guid id) => Names.KnowsUnit(id) ? Names.Unit(id) : L["Unknown unit"];
 
   private string CategoryNames(IEnumerable<string> ids) =>
-      string.Join(Names.Arabic ? "، " : ", ", ids.Select(id => Names.PressOf(id) is null ? L["Unknown category"].Value : Names.Category(id)));
+      string.Join(Names.Arabic ? "، " : ", ", ids.Select(id => !Names.KnowsCategory(id) ? L["Unknown category"].Value : Names.Category(id)));
 
   private Task FilterAsync(Guid? unit)
   {

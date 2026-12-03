@@ -189,10 +189,10 @@ public sealed class ProjectScenario : IDisposable
     }
 
     public Task<Result<ProjectDto>> FixAsync(Guid id, int version, Guid? section = null, string[]? categories = null, string? kind = null,
-        int? workflow = null) =>
+        int? workflow = null, string? press = null) =>
         RequestAsync(r => new FixProjectHandler(r.Projects, r.Access, r.Choices, r.WorkflowChoices, Content, r.Saves, r.Views, Clock,
                 NullLogger<FixProjectHandler>.Instance)
-            .Handle(new FixProjectCommand(id, version, kind, section, categories, null, workflow), Ct));
+            .Handle(new FixProjectCommand(id, version, kind, section, categories, null, workflow, press), Ct));
 
     public Task<Result<ProjectDto>> KillAsync(Guid id, int version, string? reason = "Overtaken") =>
         RequestAsync(r => new KillProjectHandler(r.Projects, r.Access, r.Views, Clock).Handle(new KillProjectCommand(id, version, reason), Ct));
@@ -280,7 +280,9 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
         if (WhileChecking is { } run) await run();
         return
         [
-            new("politics", "daily"), new("economy", "daily"), new("sport", "daily"), new("other-press", "weekly")
+            new("politics", "daily"), new("economy", "daily"), new("sport", "daily"), new("other-press", "weekly"),
+            // A Taxonomies term that is a category of both presses.
+            new("7", "daily"), new("7", "weekly")
         ];
     }
 
