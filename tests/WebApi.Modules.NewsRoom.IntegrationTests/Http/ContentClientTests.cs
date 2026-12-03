@@ -32,7 +32,7 @@ public class ContentClientTests
 
     private static NewDraft Draft() =>
         new("post.news", 3, "A story", "Words", JsonDocument.Parse("""{ "headline": "A story" }""").RootElement.Clone(),
-            ["politics", "economy"]);
+            ["politics", "economy"], "daily");
 
     [Fact]
     public async Task ADraftIsCreatedAsTheCallerWithoutAUnit()
@@ -51,8 +51,9 @@ public class ContentClientTests
         request.Tenant.ShouldBe("acme");
         var body = JsonDocument.Parse(request.Body!).RootElement;
         body.EnumerateObject().Select(p => p.Name).ShouldBe(
-            ["categoryId", "title", "body", "postKind", "document", "categoryIds", "idempotencyKey"], ignoreOrder: true);
+            ["categoryId", "title", "body", "postKind", "document", "categoryIds", "pressId", "idempotencyKey"], ignoreOrder: true);
         body.GetProperty("idempotencyKey").GetString().ShouldBe(Key);
+        body.GetProperty("pressId").GetString().ShouldBe("daily"); // a term can be a category of several presses
         body.GetProperty("categoryId").GetString().ShouldBe("politics");
         var document = body.GetProperty("document");
         document.GetProperty("schemaId").GetString().ShouldBe("post.news");

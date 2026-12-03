@@ -7,6 +7,7 @@ public sealed record ContentCategory(string Id, string PressId);
 
 /// <summary>A Content post as NewsRoom needs it.</summary>
 /// <param name="Categories">The primary category first.</param>
+/// <param name="PressId">The project's press, when it has one: a category is a Taxonomies term, which can be a category of several presses.</param>
 public sealed record ContentPost(int Id, string PublicId, string PostKind, string Title, string OwnerId, string State, int Version,
     DateTimeOffset CreatedAt, IReadOnlyList<string> Categories);
 
@@ -14,8 +15,9 @@ public sealed record ContentPost(int Id, string PublicId, string PostKind, strin
 /// <param name="Body">Content's plain body text, for a kind whose root has no <c>body</c> value.</param>
 /// <param name="Content">The root's values, a JSON object.</param>
 /// <param name="Categories">The primary category first.</param>
+/// <param name="PressId">The project's press, when it has one: a category is a Taxonomies term, which can be a category of several presses.</param>
 public sealed record NewDraft(string PostKind, int KindVersion, string Title, string Body, JsonElement Content,
-    IReadOnlyList<string> Categories);
+    IReadOnlyList<string> Categories, string? PressId = null);
 
 /// <summary>
 /// Content's posts, over its API (implemented in Infrastructure, as the caller).

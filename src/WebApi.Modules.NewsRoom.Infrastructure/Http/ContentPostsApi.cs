@@ -64,6 +64,9 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
                 children = Array.Empty<object>()
             },
             categoryIds = draft.Categories,
+            // Content's categories are Taxonomies terms, and one term can be a category of several presses: the
+            // project's press says which (Content refuses such an id without it).
+            pressId = draft.PressId,
             idempotencyKey
         };
         return Post(await SendAsync<PostWire>(HttpMethod.Post, PostsPath, body, ct));
