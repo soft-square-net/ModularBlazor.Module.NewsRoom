@@ -33,6 +33,7 @@ public static class ServiceConfigs
         services.AddScoped<ProposalAccess>();
         services.AddScoped<ProjectAccess>();
         services.AddScoped<ProjectChoices>();
+        services.AddScoped<soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing.CategoryTerms>();
         services.AddScoped<DraftPosts>();
         services.AddScoped<ProjectViews>();
         services.AddScoped<PostWorkflowAccess>();

@@ -133,6 +133,17 @@ public class ContentClientTests
     }
 
     [Fact]
+    public async Task CategoriesComeWithTheirTerms()
+    {
+        var gateway = new FakeGateway(_ => Json("""
+            [ { "id": "daily-42", "pressId": "daily", "name": "Sports", "termId": 42 },
+              { "id": "politics", "pressId": "daily", "name": "Politics", "termId": null } ]
+            """));
+
+        (await Content(gateway).CategoriesAsync(Ct)).ShouldBe([new("daily-42", "daily", 42), new("politics", "daily")]);
+    }
+
+    [Fact]
     public async Task CategoriesAreSetWithThePostsVersion()
     {
         var gateway = new FakeGateway(_ => Json(Post));

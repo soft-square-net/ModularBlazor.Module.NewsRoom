@@ -246,5 +246,7 @@
   "The workflow is chosen.": "تم اختيار سير العمل.",
   "Chosen workflow": "سير العمل المختار",
   "No workflow is chosen.": "لم يُختر سير عمل.",
-  "This is what was chosen at approval, not the progress of a running workflow.": "هذا ما اختير عند القبول، وليس تقدّم سير عمل قيد التشغيل."
+  "This is what was chosen at approval, not the progress of a running workflow.": "هذا ما اختير عند القبول، وليس تقدّم سير عمل قيد التشغيل.",
+  "Choose the press first": "اختر المؤسسة الصحفية أولاً",
+  "Type to find a category": "اكتب للبحث عن تصنيف"
 }

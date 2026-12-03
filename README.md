@@ -271,6 +271,11 @@ tenant's as a whole.
 first, a Section holding `*` after those that list one. With `sectionId`, that Section is listed too (last, when it
 serves none of them), so a client can check any chosen Section for a workflow.
 
+A Section **serves** a Content category when its categories list the category's id or the **Taxonomies term** the
+category points to (Content's `CategoryDto.termId`; Organization's Sections pick terms), or `*`. NewsRoom reads Content's
+categories for that (`GET /api/content/categories`); when Content cannot answer, categories are matched by id only. A
+category made before categories pointed to terms has no term and matches by its id, as before.
+
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
 | `GET /bindings?kindType=&kind=&unitId=` | `newsroom.manage` | The bindings of the units the caller manages |

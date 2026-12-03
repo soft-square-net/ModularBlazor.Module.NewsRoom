@@ -143,11 +143,6 @@ public class PageLogicTests
     [Fact]
     public void A_post_s_categories_are_of_one_press_with_the_primary_first()
     {
-        Func<string, string?> press = id => id[..1];
-
-        CategoryChoice.Toggle(["a1"], "a2", true, press).ShouldBe(["a1", "a2"]);
-        CategoryChoice.Toggle(["a1", "a2"], "b1", true, press).ShouldBe(["b1"]);
-        CategoryChoice.Toggle(["a1", "a2"], "a1", false, press).ShouldBe(["a2"]);
         CategoryChoice.MakePrimary(["a1", "a2"], "a2").ShouldBe(["a2", "a1"]);
         CategoryChoice.FromSuggestions(["gone", "b1", "a1", "b2"], id => id == "gone" ? null : id[..1], true).ShouldBe(["b1", "b2"]);
         CategoryChoice.FromSuggestions(["x"], _ => null, false).ShouldBe(["x"]);

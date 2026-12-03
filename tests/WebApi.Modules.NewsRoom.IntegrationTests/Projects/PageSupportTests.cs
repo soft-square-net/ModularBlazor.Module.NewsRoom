@@ -60,7 +60,7 @@ public sealed class PageSupportTests : IDisposable
         foreach (var unit in units) _world.Units.FindAsync(unit.Id, Arg.Any<CancellationToken>()).Returns(unit);
 
         async Task<IReadOnlyList<SectionSuggestion>> Suggest(Guid? section) =>
-            (await _world.RequestAsync(r => new SuggestSectionsHandler(r.Bindings, _world.Units,
+            (await _world.RequestAsync(r => new SuggestSectionsHandler(r.Bindings, _world.Units, _world.Terms,
                     Microsoft.Extensions.Options.Options.Create(_world.Options), NullLogger<SuggestSectionsHandler>.Instance)
                 .Handle(new SuggestSectionsQuery(["politics"], "post.news", section), Ct))).Value;
 

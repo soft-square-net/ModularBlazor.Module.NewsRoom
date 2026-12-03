@@ -28,7 +28,7 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    private sealed record CategoryWire(string? Id, string? PressId);
+    private sealed record CategoryWire(string? Id, string? PressId, int? TermId);
 
     private sealed record SummaryWire(int Id, string? PostKind, string? CategoryId, string? Title, string? State);
 
@@ -40,7 +40,7 @@ public sealed class ContentPostsApi(HttpClient http, IHttpContextAccessor access
     public async Task<IReadOnlyList<ContentCategory>> CategoriesAsync(CancellationToken ct)
     {
         var found = await SendAsync<List<CategoryWire>>(HttpMethod.Get, CategoriesPath, null, ct);
-        return [.. found.Where(c => c is { Id.Length: > 0, PressId: not null }).Select(c => new ContentCategory(c.Id!, c.PressId!))];
+        return [.. found.Where(c => c is { Id.Length: > 0, PressId: not null }).Select(c => new ContentCategory(c.Id!, c.PressId!, c.TermId))];
     }
 
     public async Task<int> ProcessingMinutesAsync(string pressId, Guid sectionId, CancellationToken ct) =>

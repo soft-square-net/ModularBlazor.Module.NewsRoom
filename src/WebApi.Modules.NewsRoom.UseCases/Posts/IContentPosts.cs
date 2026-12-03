@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Posts;
 
-/// <summary>A Content category: its press matters, since a post's categories are all of one press.</summary>
-public sealed record ContentCategory(string Id, string PressId);
+/// <summary>
+/// A Content category: its press matters, since a post's categories are all of one press. <see cref="TermId"/>: the
+/// Taxonomies term it points to (null for a category that is no term); Organization's Sections list terms.
+/// </summary>
+public sealed record ContentCategory(string Id, string PressId, int? TermId = null);
 
 /// <summary>A Content post as NewsRoom needs it.</summary>
 /// <param name="Categories">The primary category first.</param>

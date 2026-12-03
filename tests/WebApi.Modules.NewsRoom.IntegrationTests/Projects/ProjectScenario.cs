@@ -46,6 +46,9 @@ public sealed class ProjectScenario : IDisposable
     public FakeContent Content { get; }
     public FakeKinds Kinds { get; } = new();
     public IUnitLookup Units { get; } = Substitute.For<IUnitLookup>();
+    /// <summary>Content's categories and their Taxonomies terms, from <see cref="Content"/>.</summary>
+    public soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing.CategoryTerms Terms =>
+        new(Content, NullLogger<soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing.CategoryTerms>.Instance);
     public NewsRoomOptions Options { get; } = new();
     public string User { get; set; } = "moderator";
 
@@ -280,7 +283,9 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
         if (WhileChecking is { } run) await run();
         return
         [
-            new("politics", "daily"), new("economy", "daily"), new("sport", "daily"), new("other-press", "weekly")
+            new("politics", "daily"), new("economy", "daily"), new("sport", "daily"), new("other-press", "weekly"),
+            // Categories that point to Taxonomies terms, as Organization's Sections list them: one term in two presses.
+            new("daily-42", "daily", 42), new("weekly-42", "weekly", 42)
         ];
     }
 

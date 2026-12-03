@@ -163,16 +163,6 @@ public sealed record ProjectActions(bool CanFix, bool CanKill, bool CanDraft, bo
 /// <summary>The categories chosen for a post: of one press, the primary one first.</summary>
 public static class CategoryChoice
 {
-    /// <summary>The choice after a box changes: the first stays the primary; a category of another press starts over.</summary>
-    public static List<string> Toggle(IReadOnlyList<string> chosen, string id, bool on, Func<string, string?> pressOf)
-    {
-        var next = chosen.Where(c => c != id).ToList();
-        if (!on) return next;
-        if (next.Count > 0 && pressOf(next[0]) != pressOf(id)) next.Clear();
-        next.Add(id);
-        return next;
-    }
-
     public static List<string> MakePrimary(IReadOnlyList<string> chosen, string id) =>
         chosen.Contains(id) ? [id, .. chosen.Where(c => c != id)] : [.. chosen];
 
