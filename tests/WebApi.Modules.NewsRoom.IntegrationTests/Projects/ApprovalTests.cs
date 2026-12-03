@@ -100,40 +100,6 @@ public sealed class ApprovalTests : IDisposable
     }
 
     [Fact]
-    public async Task ATermThatSeveralPressesHaveIsFiledInThePressTheLineNames()
-    {
-        var proposal = await _world.SubmittedAsync();
-
-        var unsaid = await _world.ApproveAsync(proposal, Line(Sport, "7"));
-        unsaid.Status.ShouldBe(ResultStatus.Invalid);
-        unsaid.ValidationErrors.Single().Identifier.ShouldBe("projects[0].pressId");
-        unsaid.ValidationErrors.Single().ErrorMessage.ShouldContain("daily, weekly");
-
-        var wrong = await _world.ApproveAsync(proposal, Line(Sport, "7", "sport") with { PressId = "weekly" });
-        wrong.ValidationErrors.Single().Identifier.ShouldBe("projects[0].pressId");
-        (await StoredAsync(proposal.Id)).ShouldBe((0, ProposalState.Submitted));
-
-        var result = await _world.ApproveAsync(proposal, Line(Sport, "7") with { PressId = "weekly" }, Line(Politics, "7", "politics"));
-
-        result.IsSuccess.ShouldBeTrue();
-        result.Value.Projects.Select(p => p.PressId).ShouldBe(["weekly", "daily"]); // the second: only daily has both
-        _world.Content.Asked.Select(d => d.PressId).ShouldBe(["weekly", "daily"]);
-    }
-
-    [Fact]
-    public async Task ACorrectionToATermOfSeveralPressesKeepsTheProjectsPress()
-    {
-        var project = await _world.ProjectAsync(); // daily
-        var waiting = (await _world.ReportAsync(project.Id, "NeedsModeration", reason: "Wrong category")).Value;
-
-        var corrected = await _world.FixAsync(project.Id, waiting.Version, categories: ["7"]);
-
-        corrected.IsSuccess.ShouldBeTrue();
-        corrected.Value.PressId.ShouldBe("daily");
-        corrected.Value.Categories.ShouldBe(["7"]);
-    }
-
-    [Fact]
     public async Task AnUnreachableServiceSavesNothing()
     {
         var proposal = await _world.SubmittedAsync();

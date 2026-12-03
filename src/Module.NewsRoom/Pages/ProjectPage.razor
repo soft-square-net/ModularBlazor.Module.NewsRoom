@@ -41,7 +41,7 @@
       <span class="nr-chip nr-state-@project.State.ToLowerInvariant()">@L[ProjectStateText.Of(project.State)]</span>
       <span class="nr-chip">@L["Post kind"] <strong><bdi>@Names.Kind(project.PostKind)</bdi></strong></span>
       <span class="nr-chip">@L["Section"] <strong><bdi>@Names.UnitPathName(project.SectionId)</bdi></strong></span>
-      <span class="nr-chip">@L["Categories"] <strong><bdi>@Names.CategoryList(project.Categories, project.PressId)</bdi></strong></span>
+      <span class="nr-chip">@L["Categories"] <strong><bdi>@Names.CategoryList(project.Categories)</bdi></strong></span>
       @if (project.PressId is { } pressId)
       {
         <span class="nr-chip">@L["Press"] <strong><bdi>@Names.Press(pressId)</bdi></strong></span>
@@ -329,7 +329,7 @@
   private void Show(ProjectDto project)
   {
     _project = project;
-    _fix = new PostLine { Kind = project.PostKind, SectionId = project.SectionId, Categories = [.. project.Categories], Press = project.PressId };
+    _fix = new PostLine { Kind = project.PostKind, SectionId = project.SectionId, Categories = [.. project.Categories] };
     _edited = false;
     _changedElsewhere = false;
   }
@@ -388,8 +388,6 @@
       SectionId = _fix.SectionId,
       // Unchanged categories are left out, so Contents is not asked to set what it already has.
       Categories = _fix.Categories.SequenceEqual(_project.Categories) ? null! : _fix.Categories,
-      // A category id is a term several presses can have: the press they were picked in.
-      PressId = _fix.Press,
       Note = string.IsNullOrWhiteSpace(_note) ? null : _note.Trim(),
     };
     Show(await Api.FixProjectAsync(Id, correction));

@@ -46,6 +46,9 @@ public sealed class ProjectScenario : IDisposable
     public FakeContent Content { get; }
     public FakeKinds Kinds { get; } = new();
     public IUnitLookup Units { get; } = Substitute.For<IUnitLookup>();
+    /// <summary>Content's categories and their Taxonomies terms, from <see cref="Content"/>.</summary>
+    public soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing.CategoryTerms Terms =>
+        new(Content, NullLogger<soft.square.net.WebApi.Modules.NewsRoom.UseCases.Routing.CategoryTerms>.Instance);
     public NewsRoomOptions Options { get; } = new();
     public string User { get; set; } = "moderator";
 
@@ -189,10 +192,10 @@ public sealed class ProjectScenario : IDisposable
     }
 
     public Task<Result<ProjectDto>> FixAsync(Guid id, int version, Guid? section = null, string[]? categories = null, string? kind = null,
-        int? workflow = null, string? press = null) =>
+        int? workflow = null) =>
         RequestAsync(r => new FixProjectHandler(r.Projects, r.Access, r.Choices, r.WorkflowChoices, Content, r.Saves, r.Views, Clock,
                 NullLogger<FixProjectHandler>.Instance)
-            .Handle(new FixProjectCommand(id, version, kind, section, categories, null, workflow, press), Ct));
+            .Handle(new FixProjectCommand(id, version, kind, section, categories, null, workflow), Ct));
 
     public Task<Result<ProjectDto>> KillAsync(Guid id, int version, string? reason = "Overtaken") =>
         RequestAsync(r => new KillProjectHandler(r.Projects, r.Access, r.Views, Clock).Handle(new KillProjectCommand(id, version, reason), Ct));
@@ -281,8 +284,8 @@ public sealed class FakeContent(ProjectScenario world) : IContentPosts
         return
         [
             new("politics", "daily"), new("economy", "daily"), new("sport", "daily"), new("other-press", "weekly"),
-            // A Taxonomies term that is a category of both presses.
-            new("7", "daily"), new("7", "weekly")
+            // Categories that point to Taxonomies terms, as Organization's Sections list them: one term in two presses.
+            new("daily-42", "daily", 42), new("weekly-42", "weekly", 42)
         ];
     }
 

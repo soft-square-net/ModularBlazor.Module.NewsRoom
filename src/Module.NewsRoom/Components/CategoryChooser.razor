@@ -2,10 +2,9 @@
 
 @*
   Chooses Content categories with MudTail's lookup autocomplete (Content's lookup content.categories): type, pick, and
-  the chosen ones show as chips. A category id is a Taxonomies term that several presses can have, so for a post
-  (OnePress) the press is chosen first and the lookup lists that press's categories only (its parent is the press); the
-  first category chosen is the primary, and it can be changed. A proposal's suggestions are ids of any press. When
-  Content's list cannot be read, the ids are typed (the press is then left to the server).
+  the chosen ones show as chips. A post's categories are of one press (OnePress): the press is chosen first and the lookup
+  lists that press's categories only (its parent is the press); the first category chosen is the primary, and it can be
+  changed. A proposal's suggestions may be of any press. When Content's list cannot be read, the ids are typed.
 *@
 
 <fieldset class="nr-field nr-categories" disabled="@Disabled">
@@ -42,8 +41,7 @@
       <div class="mud-input-helper-text">@L["Choose the press first"]</div>
     }
   }
-  @{ List<string> unknown = Names.Categories.Count == 0 ? []
-       : Chosen.Where(id => OnePress && ChosenPress is { } p ? !Names.HasCategory(p, id) : !Names.KnowsCategory(id)).ToList(); }
+  @{ var unknown = Chosen.Where(id => Names.Categories.Count > 0 && Names.PressOf(id) is null).ToList(); }
   @if (unknown.Count > 0)
   {
     <div class="mud-input-helper-text nr-error">
@@ -60,7 +58,7 @@
         <select class="mud-input-slot" value="@Chosen[0]" @onchange="e => ChosenChanged.InvokeAsync(CategoryChoice.MakePrimary(Chosen, e.Value?.ToString() ?? Chosen[0]))">
           @foreach (var id in Chosen)
           {
-            <option value="@id">@Names.Category(id, ChosenPress)</option>
+            <option value="@id">@Names.Category(id)</option>
           }
         </select>
       </span>
@@ -77,18 +75,18 @@
   [Parameter] public EventCallback<List<string>> ChosenChanged { get; set; }
   [Parameter, EditorRequired] public string Label { get; set; } = "";
   [Parameter] public bool OnePress { get; set; }
-  /// <summary>For a post: the press of <see cref="Chosen"/>; null: the one press that has them all, if there is one.</summary>
-  [Parameter] public string? Press { get; set; }
-  [Parameter] public EventCallback<string?> PressChanged { get; set; }
   [Parameter] public bool Disabled { get; set; }
   [Parameter] public int Max { get; set; } = 20;
   [Parameter, EditorRequired] public IStringLocalizer L { get; set; } = default!;
+
+  // The press picked before any category (the categories' own press once there are some).
+  private string? _press;
 
   // The chips: kept as one list while the choice is the same, so the autocomplete is not sent them again on every render.
   private IReadOnlyList<LookupItem> _items = [];
   private string _itemsFor = "";
 
-  private string? ChosenPress => Press ?? Names.CommonPress(Chosen);
+  private string? ChosenPress => Chosen.Count > 0 && Names.PressOf(Chosen[0]) is { } press ? press : _press;
 
   private IEnumerable<string> PressIds =>
     Names.Presses.Select(p => p.Id).Concat(Names.Categories.Select(c => c.PressId)).Distinct(StringComparer.Ordinal);
@@ -97,13 +95,8 @@
   {
     get
     {
-      var press = OnePress ? ChosenPress : null;
-      var key = $"{press}|{string.Join(",", Chosen)}|{Names.Arabic}";
-      if (key != _itemsFor)
-      {
-        _itemsFor = key;
-        _items = [.. Chosen.Select(id => new LookupItem(id, Names.Category(id, press)))];
-      }
+      var key = $"{string.Join(",", Chosen)}|{Names.Arabic}";
+      if (key != _itemsFor) (_itemsFor, _items) = (key, [.. Chosen.Select(id => new LookupItem(id, Names.Category(id)))]);
       return _items;
     }
   }
@@ -113,7 +106,7 @@
     press = string.IsNullOrEmpty(press) ? null : press;
     if (press == ChosenPress) return;
     // A post's categories are of one press: another press starts over.
-    await PressChanged.InvokeAsync(press);
+    _press = press;
     await ChosenChanged.InvokeAsync([]);
   }
 

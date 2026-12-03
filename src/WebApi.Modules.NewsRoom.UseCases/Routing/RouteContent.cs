@@ -17,18 +17,20 @@ public static class UnitRouting
 {
     /// <summary>
     /// The first rule that leads to a unit. A rule naming a unit is taken when the tenant still has that unit. A rule naming
-    /// a tag takes the first unit (by path) with the tag that serves one of the categories; without categories, the first
-    /// with the tag.
+    /// a tag takes the first unit (by path) with the tag that serves one of the categories (by the category's id or its
+    /// Taxonomies term: <paramref name="keysOf"/>); without categories, the first with the tag.
     /// </summary>
     /// <param name="units">The tenant's units, ordered by path.</param>
+    /// <param name="keysOf">What a unit may list to serve a category (<see cref="CategoryTerms"/>); null: its id only.</param>
     public static RouteResult Choose(IEnumerable<RoutingRule> rules, IReadOnlyList<UnitInfo> units, string contentKind,
-        IReadOnlyList<string> categories)
+        IReadOnlyList<string> categories, Func<string, IReadOnlyList<string>>? keysOf = null)
     {
+        keysOf ??= CategoryTerms.IdOnly;
         foreach (var rule in RoutingRule.InTryOrder(rules, contentKind))
         {
             var unit = rule.UnitId is { } id
                 ? units.FirstOrDefault(u => u.Id == id)
-                : units.FirstOrDefault(u => HasTag(u, rule.UnitTag!) && Serves(u, categories));
+                : units.FirstOrDefault(u => HasTag(u, rule.UnitTag!) && Serves(u, categories, keysOf));
             if (unit is not null) return new RouteResult(unit.Id, unit.Path, rule.Id);
         }
         return new RouteResult(null, null, null);
@@ -36,11 +38,12 @@ public static class UnitRouting
 
     private static bool HasTag(UnitInfo unit, string tag) => unit.Tags?.Contains(tag, StringComparer.OrdinalIgnoreCase) == true;
 
-    private static bool Serves(UnitInfo unit, IReadOnlyList<string> categories) =>
-        categories.Count == 0 || categories.Any(c => UnitCategories.Covers(unit.Categories ?? [], c));
+    private static bool Serves(UnitInfo unit, IReadOnlyList<string> categories, Func<string, IReadOnlyList<string>> keysOf) =>
+        categories.Count == 0 || categories.Any(c => keysOf(c).Any(k => UnitCategories.Covers(unit.Categories ?? [], k)));
 }
 
-public sealed class RouteContentHandler(IReadRepository<RoutingRule> rules, IUnitLookup units, ILogger<RouteContentHandler> log)
+public sealed class RouteContentHandler(IReadRepository<RoutingRule> rules, IUnitLookup units, CategoryTerms terms,
+    ILogger<RouteContentHandler> log)
     : IQueryHandler<RouteContentQuery, Result<RouteResult>>
 {
     public const int MaxCategories = 50;
@@ -58,6 +61,9 @@ public sealed class RouteContentHandler(IReadRepository<RoutingRule> rules, IUni
         var all = RoutingRule.InTryOrder(await rules.ListAsync(new RoutingRulesSpec(), ct), kind).ToList();
         if (all.Count == 0) return new RouteResult(null, null, null);
         var tenant = await units.RequireUnitsAsync(log, ct);
-        return tenant.IsSuccess ? UnitRouting.Choose(all, tenant.Value, kind, categories) : tenant.As<RouteResult>();
+        if (!tenant.IsSuccess) return tenant.As<RouteResult>();
+        // A tag rule needs to know which units serve the categories; a unit rule does not.
+        var keysOf = categories.Count > 0 && all.Any(r => r.UnitId is null) ? await terms.KeysAsync(ct) : null;
+        return UnitRouting.Choose(all, tenant.Value, kind, categories, keysOf);
     }
 }

@@ -280,8 +280,11 @@
   private void AddLine()
   {
     if (_lines.Count >= MaxLines) return;
-    var start = CategoryChoice.FromSuggestions(_categories, Names.PressesOf, Names.Categories.Count > 0);
-    _lines.Add(new PostLine { Number = ++_lineNumber, Categories = start.Ids, Press = start.Press });
+    _lines.Add(new PostLine
+    {
+      Number = ++_lineNumber,
+      Categories = CategoryChoice.FromSuggestions(_categories, Names.PressOf, Names.Categories.Count > 0),
+    });
   }
 
   private Task<bool> ReloadAsync() => RunAsync(async () =>
@@ -384,7 +387,7 @@
       Note = string.IsNullOrWhiteSpace(_approveNote) ? null : _approveNote.Trim(),
       Projects = [.. _lines.Select(l => new ApprovedPost
       {
-        PostKind = l.Kind, SectionId = l.SectionId!.Value, Categories = l.Categories, WorkflowId = l.WorkflowId, PressId = l.Press,
+        PostKind = l.Kind, SectionId = l.SectionId!.Value, Categories = l.Categories, WorkflowId = l.WorkflowId,
       })],
     };
     var result = await Api.ApproveProposalAsync(_proposal.Id, approval);

@@ -9,11 +9,9 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Projects;
 /// <summary>
 /// A moderator corrects a project: in NeedsModeration (which approves it again, so the workflow checks it again) or while
 /// it has no draft post. What is not given stays. New categories are first set on the post in Content, as the moderator.
-/// <see cref="PressId"/> says which press the categories are of when they are all categories of several presses (without
-/// it the project's own press is kept when it has them).
 /// </summary>
 public sealed record FixProjectCommand(Guid Id, int Version, string? PostKind, Guid? SectionId, IReadOnlyList<string>? Categories,
-    string? Note, int? WorkflowId = null, string? PressId = null) : ICommand<Result<ProjectDto>>;
+    string? Note, int? WorkflowId = null) : ICommand<Result<ProjectDto>>;
 
 /// <summary>A moderator stops a project before it is published. The post in Content stays as it is.</summary>
 public sealed record KillProjectCommand(Guid Id, int Version, string? Reason) : ICommand<Result<ProjectDto>>;
@@ -39,7 +37,7 @@ public sealed class FixProjectHandler(IRepository<PostProject> projects, Project
         catch (DomainException e) { return Result<ProjectDto>.Conflict(e.Message); }
 
         var choice = await choices.CheckAsync(command.PostKind ?? project.PostKind, command.SectionId ?? project.SectionId,
-            command.Categories is { Count: > 0 } wanted ? wanted : project.Categories, "project", ct, command.PressId, project.PressId);
+            command.Categories is { Count: > 0 } wanted ? wanted : project.Categories, "project", ct);
         if (!choice.IsSuccess) return choice.Map(_ => default(ProjectDto)!);
 
         var routed = await RouteAsync(project, choice.Value, command.WorkflowId, ct);

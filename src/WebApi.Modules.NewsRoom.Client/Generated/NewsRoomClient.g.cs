@@ -3922,9 +3922,6 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
         [System.Text.Json.Serialization.JsonPropertyName("workflowId")]
         public int? WorkflowId { get; set; } = default!;
 
-        [System.Text.Json.Serialization.JsonPropertyName("pressId")]
-        public string? PressId { get; set; } = default!;
-
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 
         [System.Text.Json.Serialization.JsonExtensionData]
@@ -4102,9 +4099,6 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.Client
 
         [System.Text.Json.Serialization.JsonPropertyName("workflowId")]
         public int? WorkflowId { get; set; } = default!;
-
-        [System.Text.Json.Serialization.JsonPropertyName("pressId")]
-        public string? PressId { get; set; } = default!;
 
         private System.Collections.Generic.IDictionary<string, object>? _additionalProperties;
 

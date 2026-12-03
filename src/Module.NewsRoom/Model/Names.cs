@@ -7,10 +7,7 @@ namespace soft.square.net.Module.NewsRoom.Model;
 public sealed record UnitEntry(Guid Id, Guid? ParentId, string TypeKey, string Path, string NameEn, string NameAr,
     IReadOnlyList<string>? Tags = null, IReadOnlyList<string>? Categories = null, bool InTenant = true);
 
-/// <summary>
-/// A Content category of a press. Its id is a Taxonomies term id, and one term can be a category of several presses, so a
-/// category is known by its press and id together.
-/// </summary>
+/// <summary>A Content category.</summary>
 public sealed record CategoryEntry(string Id, string PressId, string? Name, string? NameEn, string? NameAr);
 
 /// <summary>A Content press.</summary>
@@ -29,8 +26,7 @@ public sealed record MemberEntry(string Subject, string? DisplayName);
 public sealed class Names(string language)
 {
     private readonly Dictionary<Guid, UnitEntry> _units = [];
-    private readonly Dictionary<(string Press, string Id), CategoryEntry> _categories = [];
-    private readonly Dictionary<string, List<string>> _pressesOf = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, CategoryEntry> _categories = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _kinds = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _people = new(StringComparer.Ordinal);
 
@@ -53,13 +49,7 @@ public sealed class Names(string language)
         Categories = [.. categories];
         Presses = [.. presses];
         _categories.Clear();
-        _pressesOf.Clear();
-        foreach (var category in Categories)
-        {
-            if (!_categories.TryAdd((category.PressId, category.Id), category)) continue;
-            if (!_pressesOf.TryGetValue(category.Id, out var having)) _pressesOf[category.Id] = having = [];
-            having.Add(category.PressId);
-        }
+        foreach (var category in Categories) _categories[category.Id] = category;
     }
 
     public void SetKinds(IEnumerable<KindEntry> kinds)
@@ -94,33 +84,12 @@ public sealed class Names(string language)
         return parts.Count == 0 ? Unit(id) : string.Join(" / ", parts);
     }
 
-    /// <summary>A category's name: as a category of <paramref name="press"/> when given, else of the first press that has it.</summary>
-    public string Category(string id, string? press = null) =>
-        Entry(id, press) is { } c ? Pick(c.NameEn, c.NameAr) ?? c.Name ?? id : id;
+    public string Category(string id) =>
+        _categories.TryGetValue(id, out var c) ? Pick(c.NameEn, c.NameAr) ?? c.Name ?? id : id;
 
-    public string CategoryList(IEnumerable<string> ids, string? press = null) =>
-        string.Join(Arabic ? "، " : ", ", ids.Select(id => Category(id, press)));
+    public string CategoryList(IEnumerable<string> ids) => string.Join(Arabic ? "، " : ", ", ids.Select(Category));
 
-    /// <summary>The presses that have a category with this id (a term can be a category of several).</summary>
-    public IReadOnlyList<string> PressesOf(string categoryId) => _pressesOf.GetValueOrDefault(categoryId) ?? [];
-
-    /// <summary>Some press has a category with this id.</summary>
-    public bool KnowsCategory(string id) => _pressesOf.ContainsKey(id);
-
-    public bool HasCategory(string press, string id) => _categories.ContainsKey((press, id));
-
-    /// <summary>The one press that has all these categories; null when none or several do (or none is given).</summary>
-    public string? CommonPress(IReadOnlyList<string> ids)
-    {
-        if (ids.Count == 0) return null;
-        var common = PressesOf(ids[0]).ToList();
-        foreach (var id in ids.Skip(1)) common.RemoveAll(p => !HasCategory(p, id));
-        return common.Count == 1 ? common[0] : null;
-    }
-
-    private CategoryEntry? Entry(string id, string? press) =>
-        press is not null && _categories.TryGetValue((press, id), out var own) ? own
-        : _pressesOf.TryGetValue(id, out var presses) ? _categories[(presses[0], id)] : null;
+    public string? PressOf(string categoryId) => _categories.GetValueOrDefault(categoryId)?.PressId;
 
     public string Press(string id) => Presses.FirstOrDefault(p => p.Id == id)?.Name is { Length: > 0 } name ? name : id;
 

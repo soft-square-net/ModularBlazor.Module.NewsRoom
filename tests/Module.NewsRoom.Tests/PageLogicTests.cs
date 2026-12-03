@@ -144,39 +144,8 @@ public class PageLogicTests
     public void A_post_s_categories_are_of_one_press_with_the_primary_first()
     {
         CategoryChoice.MakePrimary(["a1", "a2"], "a2").ShouldBe(["a2", "a1"]);
-
-        IReadOnlyList<string> Presses(string id) => id switch { "gone" => [], "7" => ["a", "b"], _ => [id[..1]] };
-        CategoryChoice.FromSuggestions(["gone", "b1", "a1", "b2"], Presses, true).ShouldBe(new PressChoice("b", ["b1", "b2"]), new PressChoiceComparer());
-        // The press of the first that has most of them: 7 is in a and b, b has b1 too.
-        CategoryChoice.FromSuggestions(["7", "b1", "a1", "b2"], Presses, true).ShouldBe(new PressChoice("b", ["7", "b1", "b2"]), new PressChoiceComparer());
-        CategoryChoice.FromSuggestions(["x"], _ => [], false).ShouldBe(new PressChoice(null, ["x"]), new PressChoiceComparer());
-    }
-
-    private sealed class PressChoiceComparer : IEqualityComparer<PressChoice>
-    {
-        public bool Equals(PressChoice? x, PressChoice? y) => x?.Press == y?.Press && (x?.Ids ?? []).SequenceEqual(y?.Ids ?? []);
-        public int GetHashCode(PressChoice obj) => obj.Press?.GetHashCode() ?? 0;
-    }
-
-    [Fact]
-    public void A_term_several_presses_have_is_named_as_a_category_of_its_press()
-    {
-        var names = new Names("en");
-        names.SetCategories(
-        [
-            new CategoryEntry("7", "daily", null, "Sports", null), new CategoryEntry("7", "weekly", null, "Weekly sports", null),
-            new CategoryEntry("2", "daily", null, "Politics", null)
-        ], []);
-
-        names.PressesOf("7").ShouldBe(["daily", "weekly"]);
-        names.Category("7", "weekly").ShouldBe("Weekly sports");
-        names.Category("7").ShouldBe("Sports"); // no press: the first that has it
-        names.CategoryList(["7", "2"], "daily").ShouldBe("Sports, Politics");
-        names.HasCategory("weekly", "2").ShouldBeFalse();
-        names.KnowsCategory("9").ShouldBeFalse();
-        names.CommonPress(["7"]).ShouldBeNull();
-        names.CommonPress(["7", "2"]).ShouldBe("daily");
-        names.CommonPress([]).ShouldBeNull();
+        CategoryChoice.FromSuggestions(["gone", "b1", "a1", "b2"], id => id == "gone" ? null : id[..1], true).ShouldBe(["b1", "b2"]);
+        CategoryChoice.FromSuggestions(["x"], _ => null, false).ShouldBe(["x"]);
     }
 
     [Fact]

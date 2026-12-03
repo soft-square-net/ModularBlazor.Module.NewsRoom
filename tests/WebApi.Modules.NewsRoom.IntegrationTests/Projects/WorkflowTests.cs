@@ -254,7 +254,7 @@ public sealed class WorkflowTests : IDisposable
             NullLogger<CreateRoutingRuleHandler>.Instance).Handle(new CreateRoutingRuleCommand(kind, unit, tag, order), Ct));
 
     private Task<Result<RouteResult>> RouteAsync(string kind, params string[] categories) =>
-        AsAsync("elsa", r => new RouteContentHandler(r.Rules, _world.Units, NullLogger<RouteContentHandler>.Instance)
+        AsAsync("elsa", r => new RouteContentHandler(r.Rules, _world.Units, _world.Terms, NullLogger<RouteContentHandler>.Instance)
             .Handle(new RouteContentQuery(kind, categories), Ct));
 
     private void Tenant(params UnitInfo[] units) =>
@@ -326,7 +326,7 @@ public sealed class WorkflowTests : IDisposable
             new UnitInfo(Department, DepartmentPath, "department", [], ["politics"]));
         await BindAsync(Politics, "news");
 
-        var found = (await AsAsync("moderator", r => new SuggestSectionsHandler(r.Bindings, _world.Units,
+        var found = (await AsAsync("moderator", r => new SuggestSectionsHandler(r.Bindings, _world.Units, _world.Terms,
                 Microsoft.Extensions.Options.Options.Create(_world.Options), NullLogger<SuggestSectionsHandler>.Instance)
             .Handle(new SuggestSectionsQuery(["politics", "sport"], "post.news"), Ct))).Value;
 
@@ -336,6 +336,25 @@ public sealed class WorkflowTests : IDisposable
         found[0].HasBinding.ShouldBe(false);
         found[2].ServesEveryCategory.ShouldBeTrue();
         found[2].NameAr.ShouldBe("كل شيء");
+    }
+
+    [Fact]
+    public async Task ASectionThatListsATermServesTheCategoriesThatPointToIt()
+    {
+        var terms = Guid.Parse("77777777-7777-7777-7777-777777777777");
+        Tenant(
+            new UnitInfo(Politics, PathOf(Politics), "section", [], ["politics"], "Politics", "سياسة"),
+            new UnitInfo(terms, $"{DepartmentPath}/{terms:N}", "section", ["sports"], ["42"], "Sports", "رياضة"));
+
+        var found = (await AsAsync("moderator", r => new SuggestSectionsHandler(r.Bindings, _world.Units, _world.Terms,
+                Microsoft.Extensions.Options.Options.Create(_world.Options), NullLogger<SuggestSectionsHandler>.Instance)
+            .Handle(new SuggestSectionsQuery(["daily-42", "politics"], null), Ct))).Value;
+
+        found.Select(s => s.UnitId).ShouldBe([Politics, terms], ignoreOrder: true);
+        found.Single(s => s.UnitId == terms).Matched.ShouldBe(["daily-42"]);
+        UnitRouting.Choose([Core.RoutingAggregate.RoutingRule.Create("post.news", null, "sports", 0, "chief", DateTimeOffset.UnixEpoch)],
+                [.. await _world.Units.ListAsync(Ct)], "post.news", ["weekly-42"], (await _world.Terms.KeysAsync(Ct)))
+            .UnitId.ShouldBe(terms);
     }
 
     [Fact]

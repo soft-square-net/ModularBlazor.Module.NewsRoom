@@ -161,26 +161,19 @@ public sealed record ProjectActions(bool CanFix, bool CanKill, bool CanDraft, bo
 }
 
 /// <summary>The categories chosen for a post: of one press, the primary one first.</summary>
-/// <summary>A post's categories and the press they are of (null: not known yet; the server works it out when it can).</summary>
-public sealed record PressChoice(string? Press, List<string> Ids);
-
 public static class CategoryChoice
 {
     public static List<string> MakePrimary(IReadOnlyList<string> chosen, string id) =>
         chosen.Contains(id) ? [id, .. chosen.Where(c => c != id)] : [.. chosen];
 
     /// <summary>
-    /// What a new post line starts with: the proposal's suggestions that exist, in one press: of the presses that have the
-    /// first one, the one that has the most of them (the first such). With no category list to check them against, the
-    /// suggestions as they are, the press left to the server.
+    /// What a new post line starts with: the proposal's suggestions that exist, of the first one's press. With no category
+    /// list to check them against, the suggestions as they are.
     /// </summary>
-    public static PressChoice FromSuggestions(IReadOnlyList<string> suggested, Func<string, IReadOnlyList<string>> pressesOf,
-        bool listRead)
+    public static List<string> FromSuggestions(IReadOnlyList<string> suggested, Func<string, string?> pressOf, bool listRead)
     {
-        if (!listRead) return new(null, [.. suggested]);
-        var known = suggested.Where(c => pressesOf(c).Count > 0).Distinct(StringComparer.Ordinal).ToList();
-        if (known.Count == 0) return new(null, []);
-        var press = pressesOf(known[0]).OrderByDescending(p => known.Count(c => pressesOf(c).Contains(p))).First();
-        return new(press, [.. known.Where(c => pressesOf(c).Contains(press))]);
+        if (!listRead) return [.. suggested];
+        var known = suggested.Where(c => pressOf(c) is not null).ToList();
+        return known.Count == 0 ? [] : [.. known.Where(c => pressOf(c) == pressOf(known[0]))];
     }
 }

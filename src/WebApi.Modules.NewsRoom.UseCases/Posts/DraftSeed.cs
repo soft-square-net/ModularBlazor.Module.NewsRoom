@@ -34,7 +34,7 @@ public static partial class DraftSeed
             else plain = PlainText(text ?? "");
         }
         return new NewDraft(project.PostKind, kind.Version, project.Title, plain, JsonSerializer.SerializeToElement(values),
-            project.Categories, project.PressId);
+            project.Categories);
     }
 
     /// <summary>HTML as text: blocks and line breaks become new lines. Text without tags stays as it is.</summary>

@@ -57,13 +57,9 @@ not have, **503** when Organization cannot answer.
 ## Post projects
 
 Approving makes one **post project** for each post the story becomes:
-`projects: [{ postKind, sectionId, categories, workflowId, pressId }]` (the [workflow](#post-workflows) may be left out), 1 to `NewsRoom:MaxProjectsPerApproval` lines. `postKind` is a
+`projects: [{ postKind, sectionId, categories, workflowId }]` (the [workflow](#post-workflows) may be left out), 1 to `NewsRoom:MaxProjectsPerApproval` lines. `postKind` is a
 published DynamicFields root post field (such as `post.news`), `sectionId` an Organization unit of type `section`, and
 `categories` Content category ids of one press, the primary one first (left out: the proposal's suggested categories). A
-category id is a Taxonomies term id, and one term can be a category of several presses: `pressId` says which press the
-line's categories are of. Left out, it is the only press that has them all; when several do, the line is a **400** on
-`projects[i].pressId` asking which. In the UI the moderator chooses the press first, then the categories in MudTail's
-lookup (`content.categories`, with the press as its parent) as chips. A
 bad choice answers **400** naming the field, and a service that cannot answer **503**; nothing is saved either way.
 Whether the Section serves the categories is not checked here: the workflow checks it.
 
@@ -154,7 +150,7 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 | `GET /projects/{id}` | any signed-in user who may see it | One project |
 | `GET /projects/{id}/proposal` | any signed-in user who may see it | The proposal it came from, with its values |
 | `POST /projects/{id}/state` `{ state, approvalNumber, reason }` | `newsroom.workflow` | The workflow's report |
-| `POST /projects/{id}/fix` `{ version, postKind, sectionId, categories, note, workflowId, pressId }` | `newsroom.moderate` | Correct it; what is left out stays |
+| `POST /projects/{id}/fix` `{ version, postKind, sectionId, categories, note, workflowId }` | `newsroom.moderate` | Correct it; what is left out stays |
 | `POST /projects/{id}/workflow/choose` `{ version, workflowId }` | `newsroom.moderate` | Choose the workflow of a project that has none |
 | `POST /projects/{id}/kill` `{ version, reason }` | `newsroom.moderate` | Stop it for good |
 | `POST /projects/{id}/draft` `{ version, abandonEarlier }` | `newsroom.moderate` | Make the missing draft post (200 if it exists) |
@@ -183,8 +179,7 @@ another press. A refused start leaves the project `Approved`.
 | `newsroom.manage` on `press:{id}` | Add, change and remove that press's entries and default; read the system's entries |
 | `newsroom.manage` on a unit only | Nothing here (404) |
 
-**What a project stores.** At approval it records the post's **press** (that of its categories, or `pressId` when a term
-is a category of several presses; a correction without `pressId` keeps the project's press when it has the categories), the chosen definition
+**What a project stores.** At approval it records the post's **press** (that of its categories), the chosen definition
 and version with the entry's names, and the **end time**: the approval time plus Content's processing time for the press
 and Section (`GET /api/content/processing-times/resolve`, so the moderator needs a Content permission on posts or
 reviews, and Content must serve it; if it does not answer, nothing is approved: 503). The workflow service gets all of it
@@ -275,6 +270,11 @@ tenant's as a whole.
 **Section suggestions** help a moderator approve: the Sections that serve some of the categories, those listing the most
 first, a Section holding `*` after those that list one. With `sectionId`, that Section is listed too (last, when it
 serves none of them), so a client can check any chosen Section for a workflow.
+
+A Section **serves** a Content category when its categories list the category's id or the **Taxonomies term** the
+category points to (Content's `CategoryDto.termId`; Organization's Sections pick terms), or `*`. NewsRoom reads Content's
+categories for that (`GET /api/content/categories`); when Content cannot answer, categories are matched by id only. A
+category made before categories pointed to terms has no term and matches by its id, as before.
 
 | Method and route (under `/api/newsroom`) | Permission | What it does |
 | --- | --- | --- |
