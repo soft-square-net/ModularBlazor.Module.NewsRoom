@@ -11,7 +11,9 @@ $gw = $Gateway.TrimEnd('/')
 $settings = @{
     content         = @{ 'Content:ApiBaseUrl' = $gw; 'Content:Newsroom:WorkflowOwnsAssignment' = 'true'; 'Content:Newsroom:ReviewHandoverGrace' = '00:00:30'
         # A content lock ends after 30 minutes without activity by default. Longer here, so the seeded one lasts a demo.
-        'Content:Locks:Timeout' = '08:00:00' }
+        'Content:Locks:Timeout' = '08:00:00'
+        # Public lists and renders: Content's own service client (id and secret are host settings, AppHost.cs).
+        'Content:Render:ServiceAuthority' = $Identity }
     newsroom        = @{ 'NewsRoom:ApiBaseUrl' = $gw }
     storage         = @{ 'Storage:Local:Root' = (Join-Path $data 'blobs') }
     contentdesigner = @{
@@ -32,7 +34,7 @@ function Upload([string] $url, [string] $file) {
     [pscustomobject]@{ Status = $answer[-1]; Text = ($answer[0..($answer.Count - 2)] -join "`n") }
 }
 $server = [ordered]@{ organization = 'Organization'; shifts = 'Shifts'; dynamicfields = 'DynamicFields'; content = 'Content'; newsroom = 'NewsRoom'
-    storage = 'Storage'; contentdesigner = 'ContentDesigner'; site = 'Site'; elsa = 'Elsa'; keywords = 'Keywords'; impersonation = 'Impersonation' }
+    storage = 'Storage'; contentdesigner = 'ContentDesigner'; site = 'Site'; elsa = 'Elsa'; keywords = 'Keywords'; impersonation = 'Impersonation'; taxonomies = 'Taxonomies' }
 if (-not $ClientsOnly) {
     foreach ($id in $server.Keys) {
         $name = $server[$id]
@@ -58,7 +60,7 @@ if (-not $ClientsOnly) {
 }
 # Client parts, API clients before the UIs that depend on them.
 $pending = @()
-foreach ($m in 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation') {
+foreach ($m in 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation', 'Taxonomies') {
     $parts = @("WebApi.Modules.$m.Client", "Module.$m"); if ($m -eq 'Storage') { $parts += 'Module.Storage.Shares' }
     foreach ($p in $parts) { $pending += "$m|$p" }
 }

@@ -7,6 +7,8 @@ $grants = [ordered]@{
     'elsa-workflows'          = @('content.unit.assign', 'content.publish', 'shifts.view', 'newsroom.workflow', 'org.read', 'dynamicfields.read')
     # newsroom.projects: the publish gate. dynamicfields.read: public pages are rendered for visitors without a sign-in.
     'contentdesigner-service' = @('newsroom.projects', 'dynamicfields.read')
+    # Content's public section and tag pages, rendered for visitors without a sign-in.
+    'content-render'          = @('dynamicfields.read', 'taxonomies.read', 'keywords.read')
 }
 foreach ($client in $grants.Keys) {
     # Right after a start the platform may still be loading its modules.

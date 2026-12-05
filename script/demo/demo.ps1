@@ -23,7 +23,7 @@ $rootFile = Join-Path $data 'repos-root.txt'
 $secretsFile = Join-Path $data 'secrets.json'
 # Its own volume: data of the older NewsRoom-only demo (newsroomdemo-data) cannot be upgraded to this one.
 $volume = 'newsroomdemo-full-data'
-$modules = 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation'
+$modules = 'Organization', 'Shifts', 'DynamicFields', 'Content', 'NewsRoom', 'Storage', 'ContentDesigner', 'Keywords', 'Impersonation', 'Taxonomies'
 
 function Step([string] $text) { Write-Host "`n== $text" -ForegroundColor Cyan }
 function Get-AppHost {
@@ -69,7 +69,7 @@ function Set-DemoEnvironment {
     $secrets = if (Test-Path $secretsFile) { Get-Content $secretsFile -Raw | ConvertFrom-Json } else { [pscustomobject]@{ password = "Demo-$(& $random)-1a" } }
     # One secret per service client. A file made by an older demo gets the ones it does not have yet.
     $added = $false
-    foreach ($name in 'elsaSecret', 'organizationSecret', 'shiftsSecret', 'contentDesignerSecret', 'impersonationSecret') {
+    foreach ($name in 'elsaSecret', 'organizationSecret', 'shiftsSecret', 'contentDesignerSecret', 'impersonationSecret', 'contentRenderSecret') {
         if (-not $secrets.$name) {
             $secrets | Add-Member -NotePropertyName $name -NotePropertyValue "svc-$([Guid]::NewGuid().ToString('N'))" -Force
             $added = $true
@@ -82,6 +82,7 @@ function Set-DemoEnvironment {
     $env:DEMO_SHIFTS_SECRET = $secrets.shiftsSecret
     $env:DEMO_CONTENTDESIGNER_SECRET = $secrets.contentDesignerSecret
     $env:DEMO_IMPERSONATION_SECRET = $secrets.impersonationSecret
+    $env:DEMO_CONTENTRENDER_SECRET = $secrets.contentRenderSecret
     $env:DEMO_STUDIO_DIR = Join-Path $data 'studio\wwwroot'
 }
 # Elsa Studio is not part of the module's package: a deployment publishes it and serves it under /studio/elsa/.

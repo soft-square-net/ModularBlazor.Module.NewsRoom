@@ -26,11 +26,14 @@ var clientSecret = builder.AddParameter("elsa-client-secret", Setting("DEMO_ELSA
 var organizationSecret = builder.AddParameter("organization-connector-secret", Setting("DEMO_ORGANIZATION_SECRET"), secret: true);
 var shiftsSecret = builder.AddParameter("shifts-organization-secret", Setting("DEMO_SHIFTS_SECRET"), secret: true);
 var designerSecret = builder.AddParameter("contentdesigner-service-secret", Setting("DEMO_CONTENTDESIGNER_SECRET"), secret: true);
+// Content reads fields, section terms and concepts for readers without a sign-in as its own client.
+var renderSecret = builder.AddParameter("content-render-secret", Setting("DEMO_CONTENTRENDER_SECRET"), secret: true);
 // Impersonation asks the identity service for acting tickets as its own client, webapi-impersonation.
 var impersonationSecret = builder.AddParameter("impersonation-secret", Setting("DEMO_IMPERSONATION_SECRET"), secret: true);
 const string OrganizationClient = "organization-connector";
 const string ShiftsClient = "shifts-organization";
 const string DesignerClient = "contentdesigner-service";
+const string RenderClient = "content-render";
 
 var tenantData = builder.AddPostgres("tenant-data").WithDataVolume("newsroomdemo-full-data");
 var tenantStore = tenantData.AddDatabase("TenantStore", databaseName: "PlaygroundTenants");
@@ -56,6 +59,9 @@ var identity = builder.AddProject<Projects.WebApi_Identity_Server>("identity", l
     .WithEnvironment("Identity__ServiceClients__2__ClientId", DesignerClient)
     .WithEnvironment("Identity__ServiceClients__2__ClientSecret", designerSecret)
     .WithEnvironment("Identity__ServiceClients__2__DisplayName", "Content Designer")
+    .WithEnvironment("Identity__ServiceClients__3__ClientId", RenderClient)
+    .WithEnvironment("Identity__ServiceClients__3__ClientSecret", renderSecret)
+    .WithEnvironment("Identity__ServiceClients__3__DisplayName", "Content public renders")
     .WithEnvironment("Identity__ImpersonationClient__ClientSecret", impersonationSecret)
     // Registers Elsa Studio's two sign-in clients (the designer, and the read-only run viewer) for the gateway.
     .WithStudioRedirects(GatewayUrl)
@@ -116,6 +122,8 @@ var core = builder.AddProject<Projects.WebApi>("core", launchProfileName: null)
     // Host settings, so ContentDesigner's secret is never written to the module catalog.
     .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientId", DesignerClient)
     .WithEnvironment("Modules__Settings__contentdesigner__ContentDesigner__ServiceClientSecret", designerSecret)
+    .WithEnvironment("Modules__Settings__content__Content__Render__ServiceClientId", RenderClient)
+    .WithEnvironment("Modules__Settings__content__Content__Render__ServiceClientSecret", renderSecret)
     .WithEnvironment("Modules__Settings__impersonation__Impersonation__Identity__ClientSecret", impersonationSecret)
     .WithDevGrants()
     .WaitFor(identity)
@@ -206,7 +214,7 @@ internal static class Playground
         string[] admin =
         [
             "access.grants.manage", "workflow.view", "workflow.design", "workflow.run", "content.*", "shifts.*",
-            "dynamicfields.*", "newsroom.*", "storage.*", "contentdesigner.*", "keywords.*", "org.*",
+            "dynamicfields.*", "newsroom.*", "storage.*", "contentdesigner.*", "keywords.*", "org.*", "taxonomies.*",
             // Act as any demo member (Impersonation): the admin must hold every right the member holds.
             "impersonation.*"
         ];

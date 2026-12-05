@@ -65,9 +65,14 @@ Wait-Until { $r = Api GET 'organization/local/units'; $r.Status -eq 200 -and @($
 Step 'Presses, categories and content types'
 Ok (Api POST 'content/presses' @{ id = $PressId; name = $Data.press }) 'press' | Out-Null
 Ok (Api POST 'content/presses' @{ id = $SportPressId; name = $Data.sportPress }) 'sport press' | Out-Null
+# Each category stands for a Taxonomies term: that term is the category's section page on the site (/en/local).
+Wait-Until { (Api GET 'taxonomies/schemes').Status -eq 200 } 'Taxonomies' 600 | Out-Null
+$scheme = (Ok (Api POST 'taxonomies/schemes' @{ key = 'sections'; values = @{ name = 'Sections'; language = 'en' } }) 'sections scheme').Json
 foreach ($key in 'local', 'econ', 'sport') {
     $c = $Data.categories.$key
-    Ok (Api POST 'content/categories' @{ id = $Cats[$key]; pressId = $CatPress[$key]; name = $c.en; nameEn = $c.en; nameAr = $c.ar }) "category $key" | Out-Null
+    $scheme = (Ok (Api POST 'taxonomies/schemes/sections/terms' @{ version = $scheme.version; values = @{ name = $c.en } }) "term $key").Json
+    $term = @($scheme.terms) | Where-Object name -eq $c.en
+    Ok (Api POST 'content/categories' @{ id = $Cats[$key]; pressId = $CatPress[$key]; name = $c.en; nameEn = $c.en; nameAr = $c.ar; termId = $term.id }) "category $key" | Out-Null
 }
 Ok (Api POST 'dynamicfields/catalog/starter-fields/install' @{ keys = @('post.news') }) 'starter fields' | Out-Null
 $proposal = Get-Content (Join-Path $root 'Module.NewsRoom\docs\proposal.default.json') -Raw -Encoding UTF8 | ConvertFrom-Json
