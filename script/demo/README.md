@@ -51,7 +51,7 @@ All sign in to organisation `acme`. `start` prints their passwords.
 | `writer` | Wafa Karim | shift role `writer`: writes contents |
 | `desk` | Dina Farouk | shift role `desk`: publishes and returns |
 | `editor` | Erin Edwards | shift role `editor`: reviews in the classic flow |
-| `reviewer` | Rana Aziz | shift role `reviewer`: reviews in the workflows with decisions |
+| `reviewer` | Rana Aziz | shift role `reviewer`: reviews in the workflows with decisions, and formats rich text on shift (`content.richtext.full`) |
 | `manager` | Magdi Nasser | manages the Local News section and its processing time; shift lead |
 | `sportlead` | Samir Nabil | manages the Sport desk; `workflow.*`, `newsroom.manage` and `content.return` (to see its posts) **for Mahrousa Sport only** |
 | `member` | Maged Adel | nothing: use for "must not see" checks |
