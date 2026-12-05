@@ -83,7 +83,7 @@ Step 'Rights (the last two groups work around open bugs)'
 & (Join-Path $PSScriptRoot 'service-grants.ps1')
 Ok (Api POST 'shifts/roles' @{ key = 'writer'; nameEn = 'Writer'; nameAr = ([string]::Join('', [char[]](0x643, 0x627, 0x62A, 0x628))); permissions = @('content.author'); isLead = $false }) 'writer role' | Out-Null
 # The role that reviews in the run workflows: their "Assign a reviewer" step asks for a shift role "reviewer".
-Ok (Api POST 'shifts/roles' @{ key = 'reviewer'; nameEn = $Data.reviewerRole.en; nameAr = $Data.reviewerRole.ar; permissions = @('content.review'); isLead = $false }) 'reviewer role' | Out-Null
+Ok (Api POST 'shifts/roles' @{ key = 'reviewer'; nameEn = $Data.reviewerRole.en; nameAr = $Data.reviewerRole.ar; permissions = @('content.review', 'content.richtext.full'); isLead = $false }) 'reviewer role' | Out-Null
 # The sport desk's head: workflow and NewsRoom rights for the sport press only.
 foreach ($p in 'workflow.view', 'workflow.design', 'workflow.run', 'newsroom.manage') {
     Ok (Api POST 'identity/grants' @{ userId = $subs.sportlead; permission = $p; scope = "press:$SportPressId" }) "sport press grant $p" | Out-Null
