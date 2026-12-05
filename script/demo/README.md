@@ -2,7 +2,7 @@
 
 A local, step-by-step live test of the newsroom with fictional data (Akhbar Al-Mahrousa and Mahrousa Sport): NewsRoom,
 Organization, Shifts, Content, Elsa workflows with Elsa Studio, ContentDesigner, Storage with its file explorer,
-Keywords and Impersonation.
+Keywords, Impersonation and Taxonomies.
 
 **For a guided tour, module by module and in business terms, read [WALKTHROUGH.md](WALKTHROUGH.md).** You sign in once
 as `acme-admin` and travel between people with **Act as** (Impersonation). The walkthrough below is the shorter check
@@ -31,7 +31,7 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
   module builds.
 - `Platform` and these repositories side by side, each on its up-to-date default branch: `Module.Organization`,
   `Module.Shifts`, `Module.DynamicFields`, `Module.Content`, `Module.NewsRoom`, `Module.Storage`,
-  `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`, `Module.Keywords` (default branch `master`),
+  `Module.ContentDesigner`, `Module.Site`, `Module.Elsa`, `Module.Keywords` (default branch `master`), `Module.Taxonomies`,
   `Module.Impersonation`. The modules build against the published platform packages; use `Platform` at its latest
   release tag (`v1.0.0-preview.16` when this was written) for the hosts. `-ReposRoot <folder>` names the folder that holds them; by
   default it is the folder that holds this repository.
@@ -81,7 +81,7 @@ which needs a Platform that has that setting.
 
 | Where | Data |
 | --- | --- |
-| Presses | **Akhbar Al-Mahrousa** (categories Local, Economy) and **Mahrousa Sport** (Sport) |
+| Presses | **Akhbar Al-Mahrousa** (categories Local, Economy) and **Mahrousa Sport** (Sport). Each category is a Taxonomies term, so the site has its section page (`/en/local`, `/ar/local`) |
 | Processing times | Akhbar Al-Mahrousa 2 days, its Local News section 3 days; Mahrousa Sport 12 hours, its Sport desk **1 minute** (to get an overdue task) |
 | Post workflows | every press: *Desk flow (classic)*, the default (`newsroom-post` 2). Akhbar Al-Mahrousa: *Newsroom post with decisions*, its default (`newsroom-run-post` 1). Mahrousa Sport: *Sport post with decisions*, its default (`sport-run-post` 1, a copy labelled for that press) |
 | Public site | four published stories in English and Arabic, tagged with keywords |
