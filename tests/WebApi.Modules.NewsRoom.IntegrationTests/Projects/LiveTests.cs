@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using soft.square.net.NewsRoom.Contracts;
@@ -59,13 +60,51 @@ public sealed class LiveTests : IDisposable
 
         var units = new[] { Id(Politics), Id(Department), "11111111111111111111111111111111" };
         notifier.Sent.Select(s => s.Topic).ShouldBe(
-            units.SelectMany(u => new[] { $"newsroom:board:{u}", $"unit:{u}" }), ignoreOrder: true);
+            [.. units.SelectMany(u => new[] { $"newsroom:board:{u}", $"unit:{u}" }), $"content:post:{project.PostId}"], ignoreOrder: true);
         notifier.Sent.ShouldAllBe(s => s.Type == NewsRoomLive.ProjectChanged);
         var nudge = JsonSerializer.Deserialize<ProjectNudge>(notifier.Sent[0].Payload, IntegrationEnvelope.JsonOptions);
         nudge.ShouldBe(new ProjectNudge(project.Id, "Approved", project.Version, Politics));
         notifier.Sent[0].Payload.ShouldNotContain("A story");
         NewsRoomLive.BoardTopic(Politics).ShouldBe($"newsroom:board:{Id(Politics)}");
     }
+
+    [Fact]
+    public async Task AProjectWithADraftPostAlsoNudgesThePostsTopicWithNoData()
+    {
+        var project = await _world.ProjectAsync();
+        project.PostId.ShouldNotBeNull();
+        var notifier = new Notifier();
+        var changed = (await _world.OutboxAsync(NewsRoomEventTypes.ProjectApproved)).Single();
+
+        await NudgeAsync(changed, notifier);
+
+        var post = notifier.Sent.Single(s => s.Topic.StartsWith("content:"));
+        post.Topic.ShouldBe(LiveNudgeHandler.PostTopic(project.PostId!.Value));
+        post.Type.ShouldBe(NewsRoomLive.ProjectChanged);
+        post.Payload.ShouldBe(""); // nothing to see: the studio reads it again through the API
+        LiveNudgeHandler.PostTopic(42).ShouldBe("content:post:42");
+    }
+
+    [Fact]
+    public async Task AProjectWithoutAPostNudgesNoPostTopic()
+    {
+        var project = await _world.ProjectAsync();
+        await using (var db = _world.Db())
+        {
+            var stored = await db.Projects.SingleAsync(p => p.Id == project.Id, Ct);
+            db.Entry(stored).Property(p => p.PostId).CurrentValue = null; // Content has not made the draft yet
+            await db.SaveChangesAsync(Ct);
+        }
+        var notifier = new Notifier();
+
+        await NudgeAsync((await _world.OutboxAsync(NewsRoomEventTypes.ProjectApproved)).Single(), notifier);
+
+        notifier.Sent.ShouldNotContain(s => s.Topic.StartsWith("content:"));
+    }
+
+    [Fact]
+    public void TheStudiosEventsAreHandled() =>
+        LiveNudgeHandler.Patterns.ShouldContain(NewsRoomEventTypes.ProjectReapproved);
 
     [Fact]
     public async Task AProposalsDecisionReachesItsUnitAndAbove()

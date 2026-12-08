@@ -6,6 +6,8 @@ namespace soft.square.net.NewsRoom.Contracts;
 /// NewsRoom's live messages. They only say that something changed: read it again through the API, which applies who may
 /// see what. Each goes to the board of the unit concerned and of every unit above it, and to the platform's
 /// <c>unit:{id}</c> topics of the same units. Drafts of proposals send nothing.
+/// <para>A project's change also goes to its draft post's topic in Content (<c>content:post:{id}</c>), with no data: the
+/// post's studio then reads the workflow and its right to publish again.</para>
 /// </summary>
 public static class NewsRoomLive
 {

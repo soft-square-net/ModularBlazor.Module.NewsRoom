@@ -26,8 +26,17 @@ public sealed class LiveNudgeHandler(IReadRepository<Proposal> proposals, IReadR
     public static IReadOnlyList<string> Patterns { get; } =
     [
         NewsRoomEventTypes.ProposalSubmitted, NewsRoomEventTypes.ProposalDecided, NewsRoomEventTypes.ProjectStateChanged,
-        NewsRoomEventTypes.ProjectApproved, NewsRoomEventTypes.ProjectDetailsChanged
+        NewsRoomEventTypes.ProjectApproved, NewsRoomEventTypes.ProjectReapproved, NewsRoomEventTypes.ProjectDetailsChanged,
+        NewsRoomEventTypes.ProjectBindingAvailable
     ];
+
+    /// <summary>
+    /// Content's live topic of a post, <c>content:post:{id}</c>. A project's change goes there too, so the post's studio
+    /// reads its workflow and its right to publish again at once (no polling). Content's topic decides who may hear it
+    /// (whoever may see the post), and the message carries no data: the studio reads it again through the API, which applies
+    /// who may see what.
+    /// </summary>
+    public static string PostTopic(int postId) => $"content:post:{postId.ToString(CultureInfo.InvariantCulture)}";
 
     public async Task HandleAsync(IntegrationEnvelope envelope, CancellationToken ct)
     {
@@ -51,6 +60,8 @@ public sealed class LiveNudgeHandler(IReadRepository<Proposal> proposals, IReadR
                 await SendAsync(live, NewsRoomLive.ProjectChanged,
                     new ProjectNudge(project.Id, project.State.ToString(), project.Version, project.SectionId), ct,
                     project.SectionPath, project.ProposalUnitPath);
+                if (project.PostId is { } postId and > 0)
+                    await live.PublishAsync(PostTopic(postId), NewsRoomLive.ProjectChanged, null, null, ct);
             }
         }
         catch (Exception e) when (e is not OperationCanceledException)
