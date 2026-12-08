@@ -18,6 +18,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.Infrastructure\WebApi.Modules.NewsRoom.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.UseCases\WebApi.Modules.NewsRoom.UseCases.csproj" />
+    <!-- The lookup declarations and the projects lookup's source (Web/Lookups). -->
+    <ProjectReference Include="..\..\src\WebApi.Modules.NewsRoom.Web\WebApi.Modules.NewsRoom.Web.csproj" />
   </ItemGroup>
 
 </Project>
