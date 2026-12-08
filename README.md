@@ -323,6 +323,19 @@ or `newsroom.manage` on its unit or above. A board with nothing stored under its
 unit itself (or tenant-wide). The names are in `NewsRoomLive` in the contracts package. Delivery is best effort: a client
 reloads through the API.
 
+## Lookups
+
+The module declares two lookups (`Web/Lookups/NewsRoomLookups.cs`), served at `/api/newsroom/lookups/{name}`:
+
+| Key | Key / text | Filters (picked from) | Permission |
+| --- | --- | --- | --- |
+| `newsroom.projects` | project id / working title, newest first; search on the title and the post's public id | `State` (`newsroom.project-states`), `ProposalUnitId` and `SectionId` (`organization.units`), `PostKind` (`dynamicfields.post-kinds`) | `newsroom.projects` |
+| `newsroom.project-states` | state name (`Approved` ... `Killed`) / its name in Arabic or English | none | none (a fixed list) |
+
+`newsroom.projects` lists the projects the caller may see, the same ones as `GET /projects`: those of the units they
+follow, moderate or run the workflow for, and those of their own proposals. A project has no translations, so its text
+is the title in the language it was proposed in. Projects are never deleted, so every key keeps resolving.
+
 ## Permissions
 
 | Permission | For |

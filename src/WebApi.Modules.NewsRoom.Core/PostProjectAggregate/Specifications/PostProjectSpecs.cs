@@ -94,8 +94,11 @@ public sealed class ProjectListSpec : Specification<PostProject>
         Query.Skip((page - 1) * pageSize).Take(pageSize).AsNoTracking();
     }
 
-    /// <summary>One OR of substring tests, which every engine translates (see the proposal queue).</summary>
-    private static Expression<Func<PostProject, bool>> VisibleTo(ProjectVisibility visible)
+    /// <summary>
+    /// One OR of substring tests, which every engine translates (see the proposal queue). Also the rows of the
+    /// <c>newsroom.projects</c> lookup.
+    /// </summary>
+    public static Expression<Func<PostProject, bool>> VisibleTo(ProjectVisibility visible)
     {
         var author = visible.AuthorId;
         Expression<Func<PostProject, bool>> own = p => p.ProposalAuthorId == author;
