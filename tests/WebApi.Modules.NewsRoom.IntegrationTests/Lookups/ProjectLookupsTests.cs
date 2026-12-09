@@ -181,6 +181,8 @@ public sealed class ProjectLookupsTests : IDisposable
         ILookupDefinitionBuilder<T> ILookupDefinitionBuilder<T>.Permission(string permission) { Permission = permission; return this; }
         public ILookupDefinitionBuilder<T> Label(string label, string? description = null) => this;
         public ILookupDefinitionBuilder<T> Source(Func<IServiceProvider, IQueryable<T>> source) { HasSource = true; return this; }
+        public ILookupDefinitionBuilder<T> FieldLabel(string property, string culture, string label) => this;
+        public ILookupDefinitionBuilder<T> ColumnDisplay(string property, string display) => this;
 
         public void Check()
         {

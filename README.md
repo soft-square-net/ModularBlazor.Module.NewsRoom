@@ -4,7 +4,7 @@ English | [العربية](README.ar.md)
 
 NewsRoom is a runtime module of the [ModularBlazor](https://github.com/soft-square-net/ModularBlazor.Platform) platform:
 members propose stories, moderators of their organization unit decide on them, and an approved proposal becomes post
-projects. It is built on platform **1.0.0-preview.9**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
+projects. It is built on platform **1.0.0-preview.34**, in [Ardalis Clean Architecture](https://github.com/ardalis/CleanArchitecture)
 layers, for PostgreSQL, SQL Server, MySQL and Oracle, in English and Arabic.
 
 **What is here now:** proposals, the moderator's decision, post projects up to publication, the [workflows chosen for
