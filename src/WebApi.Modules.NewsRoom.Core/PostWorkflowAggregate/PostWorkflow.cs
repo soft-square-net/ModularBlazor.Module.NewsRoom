@@ -1,7 +1,7 @@
 namespace soft.square.net.WebApi.Modules.NewsRoom.Core.PostWorkflowAggregate;
 
 /// <summary>
-/// A workflow a moderator may choose for the posts of one kind: for every press (<see cref="SystemPress"/>) or for one
+/// A workflow a moderator may choose for the posts of one kind, or of any kind (<see cref="AnyKind"/>): for every press (<see cref="SystemPress"/>) or for one
 /// press. It names one exact version of a definition, which the workflow service starts; NewsRoom stores the definition's
 /// id as text, as the engine is another module and checks the definition's press itself when it starts it.
 /// <para>An entry converted from a unit binding waits for a check (<see cref="NeedsReview"/>): nothing can choose it
@@ -11,6 +11,9 @@ public sealed class PostWorkflow : AggregateRoot<int>, ITenantOwned
 {
     /// <summary>The scope of the entries that are for every press; the engine's label for such a definition.</summary>
     public const string SystemPress = "system";
+
+    /// <summary>The post kind of the entries that serve any type: the fallback after the post's own kind.</summary>
+    public const string AnyKind = "*";
 
     public const int PostKindMaxLength = 100;
     public const int PressIdMaxLength = 100;
@@ -25,7 +28,7 @@ public sealed class PostWorkflow : AggregateRoot<int>, ITenantOwned
 
     public string TenantId { get; set; } = "";
 
-    /// <summary>A DynamicFields root post field key, such as <c>post.news</c>.</summary>
+    /// <summary>A DynamicFields root post field key, such as <c>post.news</c>, or <see cref="AnyKind"/>.</summary>
     public string PostKind { get; private set; } = "";
 
     /// <summary>A Content press id, or <see cref="SystemPress"/>.</summary>
@@ -63,7 +66,7 @@ public sealed class PostWorkflow : AggregateRoot<int>, ITenantOwned
 
     /// <summary>Whether a post of this kind and press may run it.</summary>
     public bool Serves(string postKind, string pressId) =>
-        string.Equals(PostKind, postKind, StringComparison.Ordinal)
+        (PostKind == AnyKind || string.Equals(PostKind, postKind, StringComparison.Ordinal))
         && (IsSystem || string.Equals(PressId, pressId, StringComparison.Ordinal));
 
     /// <param name="pressId">Null or <see cref="SystemPress"/>: for every press.</param>
@@ -123,13 +126,13 @@ public sealed class PostWorkflow : AggregateRoot<int>, ITenantOwned
     }
 
     /// <summary>
-    /// The preselected workflow of a post: among <paramref name="candidates"/>, the press's own default, else the system
-    /// default.
+    /// The preselected workflow of a post: among <paramref name="candidates"/>, the default of its kind (the press's own,
+    /// else the system's), else the default for any type (the press's own, else the system's).
     /// </summary>
     public static PostWorkflow? DefaultFor(IEnumerable<PostWorkflow> candidates, string postKind, string pressId)
     {
         var defaults = candidates.Where(w => w.IsDefault && w.Choosable && w.Serves(postKind, pressId)).ToList();
-        return defaults.FirstOrDefault(w => !w.IsSystem) ?? defaults.FirstOrDefault();
+        return defaults.OrderBy(w => w.PostKind == AnyKind).ThenBy(w => w.IsSystem).FirstOrDefault();
     }
 
     private void Touch(string by, DateTimeOffset now)

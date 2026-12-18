@@ -45,6 +45,8 @@
   "Add": "إضافة",
   "Choose…": "اختيار…",
   "Post kind": "نوع المنشور",
+  "Any type": "أي نوع",
+  "An entry for any type is offered to every post kind too. Its default is preselected only when the post's own kind has none.": "المدخل الخاص بأي نوع يُعرض أيضًا على كل أنواع المنشورات. ولا يُختار افتراضيه مسبقًا إلا إذا لم يكن لنوع المنشور نفسه افتراضي.",
   "The kind cannot change once the draft post exists.": "لا يمكن تغيير النوع بعد إنشاء مسودة المنشور.",
   "Section": "القسم",
   "Suggested for these categories": "مقترحة لهذه التصنيفات",

@@ -2,7 +2,7 @@
 @inherits NewsRoomPageBase
 
 @*
-  The workflows a moderator may choose for a post, per post kind: for every press (a tenant-wide newsroom.manage), or for
+  The workflows a moderator may choose for a post, per post kind or for any type (*): for every press (a tenant-wide newsroom.manage), or for
   one press (newsroom.manage on that press). Each list has at most one default. A project keeps its own copy of what was
   chosen, so a change here changes no project.
 *@
@@ -12,6 +12,7 @@
 <div class="mud-container nr-page">
   <header class="nr-header">
     <p class="mud-typography mud-typography-body1 nr-muted">@L["The moderator chooses one of these for each approved post. A press's own default comes before the default for every press."]</p>
+    <p class="mud-typography mud-typography-body2 nr-muted">@L["An entry for any type is offered to every post kind too. Its default is preselected only when the post's own kind has none."]</p>
     <p class="mud-typography mud-typography-body2 nr-muted">@L["Give the exact published version. The workflow service starts it only if it is published and labelled for every press or for the post's press."]</p>
   </header>
 
@@ -33,11 +34,16 @@
       <div class="nr-grid">
         <div class="mud-input-control">
           <label class="mud-input-label" for="nr-wf-kind">@L["Post kind"] *</label>
-          @if (Names.Kinds.Count > 0 && _editing is null)
+          @if (_editing is { PostKind: AnyKind })
+          {
+            <div class="mud-input-wrapper"><input id="nr-wf-kind" class="mud-input-slot" value="@L["Any type"]" disabled /></div>
+          }
+          else if (Names.Kinds.Count > 0 && _editing is null)
           {
             <div class="mud-input-wrapper mud-input-wrapper--select">
               <select id="nr-wf-kind" class="mud-input-slot" value="@_kind" @onchange='e => _kind = e.Value?.ToString() ?? ""'>
                 <option value="">—</option>
+                <option value="@AnyKind">@L["Any type"]</option>
                 @foreach (var kind in Names.Kinds)
                 {
                   <option value="@kind.Key">@Names.Kind(kind.Key)</option>
@@ -107,7 +113,7 @@
               @foreach (var w in _items)
               {
                 <tr @key="w.Id">
-                  <td><bdi>@Names.Kind(w.PostKind)</bdi></td>
+                  <td><bdi>@(w.PostKind == AnyKind ? L["Any type"].Value : Names.Kind(w.PostKind))</bdi></td>
                   <td><bdi>@(w.PressId is { } own ? Names.Press(own) : L["Every press"].Value)</bdi></td>
                   <td>
                     <bdi>@Names.Localized(w.Name, w.NameAr)</bdi>
@@ -153,6 +159,9 @@
 </div>
 
 @code {
+  /// <summary>The kind the server takes for "any type".</summary>
+  private const string AnyKind = "*";
+
   private IReadOnlyList<PostWorkflowDto> _items = [];
   private IReadOnlyList<string> _managed = [];
   private bool _managesAll;
