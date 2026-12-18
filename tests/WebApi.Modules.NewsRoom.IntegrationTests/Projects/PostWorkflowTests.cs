@@ -104,6 +104,44 @@ public sealed class PostWorkflowTests : IDisposable
             .Handle(new AskForWorkflowCommand(project), Ct));
 
     [Fact]
+    public async Task TheDefaultFallsBackFromTheKindToAnyType()
+    {
+        async Task<int> DefaultAsync() => (await OptionsAsync("daily")).Value.DefaultId ?? 0;
+
+        async Task<PostWorkflowDto> AnyAsync(string definition, string? press = null) =>
+            (await ListAsync(definition, press, isDefault: true, kind: PostWorkflow.AnyKind)).Value;
+
+        var anySystem = await AnyAsync("any-system");
+        (await DefaultAsync()).ShouldBe(anySystem.Id);
+
+        var anyPress = await AnyAsync("any-daily", "daily");
+        (await DefaultAsync()).ShouldBe(anyPress.Id);
+        (await OptionsAsync("weekly")).Value.DefaultId.ShouldBe(anySystem.Id);
+
+        var kindSystem = await ListedAsync("news-system", isDefault: true);
+        (await DefaultAsync()).ShouldBe(kindSystem.Id);
+
+        var kindPress = await ListedAsync("news-daily", "daily", isDefault: true);
+        (await DefaultAsync()).ShouldBe(kindPress.Id);
+
+        // Another kind sees the entries for any type only; each of them is still offered to a kind with its own.
+        (await OptionsAsync("daily", "post.recipe")).Value.Items.Select(i => i.Id).ShouldBe([anyPress.Id, anySystem.Id], true);
+        (await OptionsAsync("daily", "post.recipe")).Value.DefaultId.ShouldBe(anyPress.Id);
+        (await OptionsAsync("daily")).Value.Items.Count.ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task APostOfAKindWithNoEntryRunsTheWorkflowForAnyType()
+    {
+        var any = (await ListAsync("any", isDefault: true, kind: PostWorkflow.AnyKind)).Value;
+
+        var project = await ApprovedAsync();
+
+        var resolved = (await WorkflowOfAsync(project.Id)).Value;
+        resolved.DefinitionId.ShouldBe(any.DefinitionId);
+    }
+
+    [Fact]
     public async Task APressAdminListsForTheirOwnPressOnly()
     {
         (await ListAsync("news", press: "daily", user: "daily-admin")).IsSuccess.ShouldBeTrue();

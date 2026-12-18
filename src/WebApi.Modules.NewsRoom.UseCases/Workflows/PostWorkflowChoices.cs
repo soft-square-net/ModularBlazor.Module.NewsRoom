@@ -7,17 +7,17 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.UseCases.Workflows;
 public sealed record Selection(ChosenWorkflow? Workflow);
 
 /// <summary>
-/// The workflow of one post, taken from the list by its kind and press only. An id that is not listed for them, whether it
+/// The workflow of one post, taken from the list by its kind (or the entries for any type) and press only. An id that is not listed for them, whether it
 /// is another press's, waits for its check, belongs to another tenant or does not exist, gets the same refusal.
 /// </summary>
 public sealed class PostWorkflowChoices(IReadRepository<PostWorkflow> workflows)
 {
     /// <summary>The entries a post of this kind and press may run.</summary>
     public async Task<IReadOnlyList<PostWorkflow>> ForAsync(string postKind, string pressId, CancellationToken ct) =>
-        [.. (await workflows.ListAsync(new PostWorkflowListSpec(postKind), ct)).Where(w => w.Choosable && w.Serves(postKind, pressId))];
+        [.. (await workflows.ListAsync(new PostWorkflowsForPostSpec(postKind), ct)).Where(w => w.Choosable && w.Serves(postKind, pressId))];
 
     /// <summary>
-    /// The one asked for, else the default (the press's own, else the system's). 400 naming <c>{at}.workflowId</c> for one
+    /// The one asked for, else the default (see <see cref="PostWorkflow.DefaultFor"/>). 400 naming <c>{at}.workflowId</c> for one
     /// the post may not run, and when workflows are listed but none is the default and none was asked for.
     /// </summary>
     public async Task<Result<Selection>> SelectAsync(string postKind, string pressId, int? wanted, string at, CancellationToken ct)

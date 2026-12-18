@@ -15,6 +15,13 @@ public sealed class PostWorkflowsOfKindSpec : Specification<PostWorkflow>
     public PostWorkflowsOfKindSpec(string postKind) => Query.Where(w => w.PostKind == postKind).OrderBy(w => w.Id);
 }
 
+/// <summary>The workflows listed for one post kind and those for any type, untracked: what a post of the kind draws on.</summary>
+public sealed class PostWorkflowsForPostSpec : Specification<PostWorkflow>
+{
+    public PostWorkflowsForPostSpec(string postKind) =>
+        Query.Where(w => w.PostKind == postKind || w.PostKind == PostWorkflow.AnyKind).OrderBy(w => w.Id).AsNoTracking();
+}
+
 /// <summary>Every listed workflow, or those of one kind, untracked. Who may see each is checked afterwards.</summary>
 public sealed class PostWorkflowListSpec : Specification<PostWorkflow>
 {

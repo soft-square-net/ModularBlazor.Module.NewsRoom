@@ -159,9 +159,12 @@ or proposal unit, and the proposal's author. For anyone else it answers **404**.
 
 The moderator who approves a post chooses its main workflow from a list kept per **post kind**, either for **every
 press** (the system's list) or for **one press**. An entry names a workflow definition and the **exact version** that
-runs, with a name in English and, optionally, Arabic. Each list has at most one **default**. For a post the moderator is
-offered the entries of its press and the system's; the preselected one is the press's default, else the system's. Without
-a default they have to pick one. NewsRoom does not check that a definition exists, is published or carries a press label:
+runs, with a name in English and, optionally, Arabic. Each list has at most one **default**.
+
+The post kind `*` (**Any type** on the page) is the fallback for every kind. For a post the moderator is offered the
+entries of its press and the system's, those of its kind and those for any type. The preselected one is the first default
+of: its kind for its press, its kind for every press, any type for its press, any type for every press. Without a default
+they have to pick one. NewsRoom does not check that a definition exists, is published or carries a press label:
 **the workflow service checks all three when it starts** it, and starts nothing that is unpublished or labelled for
 another press. A refused start leaves the project `Approved`.
 
