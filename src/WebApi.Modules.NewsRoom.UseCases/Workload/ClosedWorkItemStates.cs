@@ -13,13 +13,25 @@ public sealed record DeclaredClosedStates(string Module, string Type, IReadOnlyL
 /// (<see cref="WorkItemTypeDefinition.ClosedStates"/>, the same list "My work" uses), plus the <c>module:state</c> values of
 /// the setting <c>NewsRoom:ClosedWorkItemStates</c> (for a tenant pipeline's own final stages, or a module that declares none).
 /// </summary>
-public sealed record ClosedWorkItemStates(IReadOnlyList<string> StateKeys, IReadOnlyList<DeclaredClosedStates> Declared)
+/// <param name="NotWorkTypes">Work-item types that are never anyone's work, as <c>module:type</c> (the setting
+/// <c>NewsRoom:NotWorkItemTypes</c>): notices such as Impersonation's "someone acted as you", which My Work lists but which
+/// take no work.</param>
+public sealed record ClosedWorkItemStates(IReadOnlyList<string> StateKeys, IReadOnlyList<DeclaredClosedStates> Declared,
+    IReadOnlyList<string>? NotWorkTypes = null)
 {
     /// <summary>Nothing is closed: every state counts.</summary>
     public static ClosedWorkItemStates None { get; } = new([], []);
 
     /// <summary>Only the setting's <c>module:state</c> values.</summary>
-    public static ClosedWorkItemStates Of(IReadOnlyList<string> stateKeys) => new(stateKeys, []);
+    public static ClosedWorkItemStates Of(IReadOnlyList<string> stateKeys, IReadOnlyList<string>? notWorkTypes = null) =>
+        new(stateKeys, [], notWorkTypes);
+
+    /// <summary><see cref="NotWorkTypes"/> split into module and type; a value without both is left out.</summary>
+    public IEnumerable<(string Module, string Type)> NotWork() =>
+        (NotWorkTypes ?? []).Select(t => t.Split(':', 2, StringSplitOptions.TrimEntries))
+            .Where(p => p.Length == 2 && p[0].Length > 0 && p[1].Length > 0)
+            .Select(p => (p[0], p[1]))
+            .Distinct();
 }
 
 /// <summary>
@@ -33,7 +45,8 @@ public sealed class ClosedWorkItemStatesSource(IServiceProvider services, IOptio
     public async Task<ClosedWorkItemStates> GetAsync(CancellationToken ct)
     {
         var keys = options.Value.ClosedStateKeys();
-        if (services.GetService<IWorkItemTypeCatalog>() is not { } catalog) return ClosedWorkItemStates.Of(keys);
+        var notWork = options.Value.NotWorkTypeKeys();
+        if (services.GetService<IWorkItemTypeCatalog>() is not { } catalog) return ClosedWorkItemStates.Of(keys, notWork);
 
         try
         {
@@ -42,12 +55,12 @@ public sealed class ClosedWorkItemStatesSource(IServiceProvider services, IOptio
                     .Where(t => t.ClosedStates.Count > 0)
                     .Select(t => new DeclaredClosedStates(m.ModuleId, t.Type, [.. t.ClosedStates.Distinct(StringComparer.Ordinal)])))
                 .ToList();
-            return new ClosedWorkItemStates(keys, declared);
+            return new ClosedWorkItemStates(keys, declared, notWork);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.LogWarning(e, "The work-item type catalog could not be read; only NewsRoom:ClosedWorkItemStates closes work items.");
-            return ClosedWorkItemStates.Of(keys);
+            return ClosedWorkItemStates.Of(keys, notWork);
         }
     }
 }

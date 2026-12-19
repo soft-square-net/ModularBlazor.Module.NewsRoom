@@ -31,6 +31,7 @@ public sealed class NewsRoomModule : IRuntimeModule
             ["NewsRoom:SectionTypeKey"] = "section",
             ["NewsRoom:DraftLeaseSeconds"] = "90",
             ["NewsRoom:ClosedWorkItemStates"] = NewsRoomOptions.DefaultClosedWorkItemStates,
+            ["NewsRoom:NotWorkItemTypes"] = NewsRoomOptions.DefaultNotWorkItemTypes,
             ["NewsRoom:StaleAttendanceHours"] = "12"
         },
         Permissions = NewsRoomPermissions.All,

@@ -34,6 +34,18 @@ public sealed class NewsRoomOptions
         (ClosedWorkItemStates ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     /// <summary>
+    /// Work-item types that never count as anyone's work, as <c>module:type</c>, comma separated: notices that My Work lists
+    /// but that take no work (Impersonation's "someone acted as you" stays unread until its reader opens it). Empty: every
+    /// type counts.
+    /// </summary>
+    public string NotWorkItemTypes { get; set; } = DefaultNotWorkItemTypes;
+
+    public const string DefaultNotWorkItemTypes = "impersonation:notice";
+
+    public IReadOnlyList<string> NotWorkTypeKeys() =>
+        (NotWorkItemTypes ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>
     /// The gateway's base address, for the calls to DynamicFields (the proposal form and the post kinds), Organization (the
     /// units), Content (the draft posts and reconciliation) and Shifts (reconciliation). The calls carry the caller's access token and tenant. Empty: they are all
     /// unavailable, so creating, submitting and approving answer 503.

@@ -189,6 +189,29 @@ public sealed class WorkloadTests : IDisposable
     }
 
     [Fact]
+    public async Task ANoticeIsNoOnesWork()
+    {
+        // Impersonation's "someone acted as you": My Work lists it until it is read, but it takes no work.
+        await ItemAsync("impersonation", "notice", "n1", "Unread", "amal", At(9));
+        await ItemAsync("impersonation", "notice", "n2", "Unread", "amal", At(9));
+        await ItemAsync("elsa", "decision", "d1", "open", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([1]);
+
+        // Also without the catalog.
+        _catalog.Missing = true;
+        (await CountsAsync("amal")).ShouldBe([1]);
+        _catalog.Missing = false;
+
+        // Only the named type: another Impersonation type still counts. An empty setting counts every type.
+        await ItemAsync("impersonation", "other", "x1", "Unread", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([2]);
+        _world.Options.NotWorkItemTypes = "";
+        (await CountsAsync("amal")).ShouldBe([4]);
+        _world.Options.NotWorkItemTypes = " impersonation : other , bad, :x";
+        (await CountsAsync("amal")).ShouldBe([3]);
+    }
+
+    [Fact]
     public async Task WithoutTheCatalogOnlyTheSettingClosesItems()
     {
         await ItemAsync("elsa", "decision", "d1", "answered", "amal", At(9));
