@@ -53,7 +53,21 @@ public sealed class WorkItemStateHandler(WorkloadProjector projector) : IIntegra
         projector.ItemAsync(envelope.DataAs<WorkItemStateChanged>().Item, envelope.OccurredAt, ct);
 }
 
-/// <summary>A deleted or archived content is nobody's work: Content publishes no work-item event for it.</summary>
+/// <summary>
+/// <c>{module}.work-item-removed.v1</c> of every module: the item is nobody's work any more (deleted, archived, or taken
+/// off its assignee). A later assignment brings it back, as long as it happened after the removal.
+/// </summary>
+public sealed class WorkItemRemovedHandler(WorkloadProjector projector) : IIntegrationEventHandler
+{
+    public const string Pattern = WorkItemEvents.AnyRemoved;
+
+    public Task HandleAsync(IntegrationEnvelope envelope, CancellationToken ct) =>
+        envelope.DataAs<WorkItemRemoved>().Ref is { } item
+            ? projector.RemovedAsync(item.Module, item.Type, item.Id, envelope.OccurredAt, ct)
+            : Task.CompletedTask;
+}
+
+/// <summary>A deleted or archived content is nobody's work (also for a Content that publishes no work-item-removed event).</summary>
 public sealed class ContentRemovedHandler(WorkloadProjector projector) : IIntegrationEventHandler
 {
     public static IReadOnlyList<string> Patterns { get; } = [ContentEventTypes.ContentDeleted, ContentEventTypes.ContentArchived];

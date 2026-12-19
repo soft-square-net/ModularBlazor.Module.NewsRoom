@@ -453,10 +453,17 @@ public abstract class MigrationHarness
         await using (var context = Context(connection))
         {
             var store = new WorkloadStore(context);
-            var closed = new NewsRoomOptions().ClosedStateKeys();
+            var closed = ClosedWorkItemStates.Of(new NewsRoomOptions().ClosedStateKeys());
             var counts = await store.OpenItemCountsAsync([user, "nobody"], closed, Ct);
             counts.ShouldHaveSingleItem().ShouldBe(new KeyValuePair<string, int>(user, 1));
-            (await store.OpenItemCountsAsync([user], [], Ct))[user].ShouldBe(2);
+            (await store.OpenItemCountsAsync([user], ClosedWorkItemStates.None, Ct))[user].ShouldBe(2);
+            // A module's declared closed states, per module and type, translate on every database too.
+            var declared = new ClosedWorkItemStates([],
+            [
+                new DeclaredClosedStates("content", "content", ["accepted"]),
+                new DeclaredClosedStates(longName, "task", [new string('s', WorkItemRecord.StateMaxLength)])
+            ]);
+            (await store.OpenItemCountsAsync([user], declared, Ct)).ShouldBeEmpty();
 
             var shift = (await store.RunningShiftsAsync(units[^1], Now, Ct)).ShouldHaveSingleItem();
             shift.UnitPath.ShouldBe(path);

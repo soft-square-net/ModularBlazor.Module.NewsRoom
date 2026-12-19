@@ -36,8 +36,11 @@ public interface IWorkloadStore
     /// <summary>Everyone recorded for these shifts, read only.</summary>
     Task<IReadOnlyList<ShiftAttendance>> AttendanceOfShiftsAsync(IReadOnlyList<int> shiftIds, CancellationToken ct);
 
-    /// <summary>How many open items each of these people has; those with none are left out.</summary>
-    Task<IReadOnlyDictionary<string, int>> OpenItemCountsAsync(IReadOnlyList<string> userIds, IReadOnlyList<string> closedStateKeys,
+    /// <summary>
+    /// How many open items each of these people has; those with none are left out. An item is open when it is assigned to
+    /// the person, not removed, and its state is in neither of <paramref name="closed"/>'s lists.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, int>> OpenItemCountsAsync(IReadOnlyList<string> userIds, ClosedWorkItemStates closed,
         CancellationToken ct);
 
     /// <summary>Everyone with an item of <paramref name="module"/> assigned, or recorded on a shift.</summary>

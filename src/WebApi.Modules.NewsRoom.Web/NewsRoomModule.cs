@@ -40,7 +40,7 @@ public sealed class NewsRoomModule : IRuntimeModule
         [
             UnitMovedHandler.Pattern, PostStateChangedHandler.Pattern, PostUnpublishedHandler.Pattern, PostCategoriesChangedHandler.Pattern,
             .. ShiftEventsHandler.Patterns, WorkItemAssignedHandler.Pattern, WorkItemStateHandler.Pattern,
-            .. ContentRemovedHandler.Patterns, .. LiveNudgeHandler.Patterns
+            WorkItemRemovedHandler.Pattern, .. ContentRemovedHandler.Patterns, .. LiveNudgeHandler.Patterns
         ],
         // A unit's board: what changed under the unit, for whoever works on it there or above.
         LiveTopics =
