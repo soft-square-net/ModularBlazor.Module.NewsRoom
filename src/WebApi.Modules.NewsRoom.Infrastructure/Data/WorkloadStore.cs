@@ -59,13 +59,22 @@ public sealed class WorkloadStore(NewsRoomDbContext db) : IWorkloadStore
     }
 
     public async Task<IReadOnlyDictionary<string, int>> OpenItemCountsAsync(IReadOnlyList<string> userIds,
-        IReadOnlyList<string> closedStateKeys, CancellationToken ct)
+        ClosedWorkItemStates closed, CancellationToken ct)
     {
         var users = userIds.ToList();
-        var closed = closedStateKeys.ToList();
-        var counted = await db.WorkItems
+        var keys = closed.StateKeys.ToList();
+        var items = db.WorkItems
             .Where(i => i.AssigneeKind == WorkItemRecord.UserKind && users.Contains(i.AssigneeId!) && !i.Removed
-                        && !closed.Contains(i.StateKey))
+                        && !keys.Contains(i.StateKey));
+        // What each owner declares closed, per module and type (a state may be closed for one type and open for another).
+        foreach (var declared in closed.Declared)
+        {
+            string module = declared.Module, type = declared.Type;
+            var states = declared.States.ToList();
+            items = items.Where(i => !(i.Module == module && i.Type == type && i.State != null && states.Contains(i.State)));
+        }
+
+        var counted = await items
             .GroupBy(i => i.AssigneeId!)
             .Select(g => new { User = g.Key, Count = g.Count() })
             .ToListAsync(ct);

@@ -100,7 +100,8 @@ public sealed class ShiftDayWorkloadTests : IDisposable
     {
         _world.User = "elsa"; // the workflow engine, which asks whom to hand work to
         return await _world.RequestAsync(r => new GetUnitWorkloadHandler(r.Workload, r.ProposalAccess, _world.Units,
-                Microsoft.Extensions.Options.Options.Create(_world.Options), _world.Clock, NullLogger<GetUnitWorkloadHandler>.Instance)
+                Microsoft.Extensions.Options.Options.Create(_world.Options), TestCatalog.AsOnMain().Source(_world.Options), _world.Clock,
+                NullLogger<GetUnitWorkloadHandler>.Instance)
             .Handle(new GetUnitWorkloadQuery(unit), Ct));
     }
 

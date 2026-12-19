@@ -24,7 +24,7 @@ public sealed record WorkloadPerson(string UserId, IReadOnlyList<string> RoleKey
 /// <summary>The least loaded first.</summary>
 public sealed record UnitWorkload(Guid UnitId, IReadOnlyList<WorkloadPerson> People);
 
-public sealed class QueryWorkloadHandler(IWorkloadStore store, IOptions<NewsRoomOptions> options)
+public sealed class QueryWorkloadHandler(IWorkloadStore store, ClosedWorkItemStatesSource closedStates)
     : IQueryHandler<QueryWorkloadQuery, Result<WorkloadCounts>>
 {
     public const int MaxUsers = 200;
@@ -34,13 +34,14 @@ public sealed class QueryWorkloadHandler(IWorkloadStore store, IOptions<NewsRoom
         var users = (query.UserIds ?? []).Where(u => !string.IsNullOrWhiteSpace(u)).Distinct(StringComparer.Ordinal).ToList();
         if (users.Count is 0 or > MaxUsers || users.Any(u => u.Length > ShiftAttendance.UserIdMaxLength))
             return Result<WorkloadCounts>.Invalid(new ValidationError("userIds", $"Name 1 to {MaxUsers} users."));
-        var counts = await store.OpenItemCountsAsync(users, options.Value.ClosedStateKeys(), ct);
+        var counts = await store.OpenItemCountsAsync(users, await closedStates.GetAsync(ct), ct);
         return new WorkloadCounts([.. users.Select(u => new UserWorkload(u, counts.GetValueOrDefault(u)))]);
     }
 }
 
 public sealed class GetUnitWorkloadHandler(IWorkloadStore store, ProposalAccess access, IUnitLookup units,
-    IOptions<NewsRoomOptions> options, TimeProvider clock, ILogger<GetUnitWorkloadHandler> log)
+    IOptions<NewsRoomOptions> options, ClosedWorkItemStatesSource closedStates, TimeProvider clock,
+    ILogger<GetUnitWorkloadHandler> log)
     : IQueryHandler<GetUnitWorkloadQuery, Result<UnitWorkload>>
 {
     public async ValueTask<Result<UnitWorkload>> Handle(GetUnitWorkloadQuery query, CancellationToken ct)
@@ -62,7 +63,7 @@ public sealed class GetUnitWorkloadHandler(IWorkloadStore store, ProposalAccess 
         var counts = present.Count == 0
             ? new Dictionary<string, int>()
             : await store.OpenItemCountsAsync([.. present.Select(a => a.UserId).Distinct(StringComparer.Ordinal)],
-                options.Value.ClosedStateKeys(), ct);
+                await closedStates.GetAsync(ct), ct);
 
         return new UnitWorkload(unit.Value.Id,
         [

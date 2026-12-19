@@ -40,6 +40,8 @@ public static class ServiceConfigs
         services.AddScoped<PostWorkflowChoices>();
         services.AddScoped<BindingAnnouncer>();
         services.AddScoped<WorkloadProjector>();
+        // Which work-item states are closed: each module's declared ones (the host's catalog) plus the setting's.
+        services.AddScoped<ClosedWorkItemStatesSource>();
         // Who may open a unit's board (the manifest's live topic).
         services.AddScoped<ILiveScopeResolver, BoardScopes>();
         services.TryAddSingleton(TimeProvider.System);
@@ -60,6 +62,7 @@ public static class ServiceConfigs
         foreach (var pattern in ShiftEventsHandler.Patterns) services.AddIntegrationHandler<ShiftEventsHandler>(pattern);
         services.AddIntegrationHandler<WorkItemAssignedHandler>(WorkItemAssignedHandler.Pattern);
         services.AddIntegrationHandler<WorkItemStateHandler>(WorkItemStateHandler.Pattern);
+        services.AddIntegrationHandler<WorkItemRemovedHandler>(WorkItemRemovedHandler.Pattern);
         foreach (var pattern in ContentRemovedHandler.Patterns) services.AddIntegrationHandler<ContentRemovedHandler>(pattern);
         // NewsRoom's own events, delivered back after their commit, for the live boards.
         foreach (var pattern in LiveNudgeHandler.Patterns) services.AddIntegrationHandler<LiveNudgeHandler>(pattern);

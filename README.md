@@ -295,8 +295,18 @@ category made before categories pointed to terms has no term and matches by its 
 ## Workload
 
 NewsRoom keeps a **read model** of who is checked in (from `shifts.*` events) and how many items each person has open
-(from every module's work-item events). An item is open when a person is its assignee, it is not a deleted or archived
-content, and its `module:state` is not in `NewsRoom:ClosedWorkItemStates`.
+(from every module's work-item events). An item is open when a person is its assignee, it has not been removed (a
+`work-item-removed.v1` event, or a deleted or archived content), and its state is closed neither by its own module nor by
+the setting:
+
+- **By its module.** Each module declares the closed states of its work-item types in its manifest (the same list "My
+  work" uses). NewsRoom reads them from the host's work-item type catalog on every query, per module and type, so an
+  answered Elsa decision or a done Media reminder stops counting without any setting.
+- **By the setting.** `NewsRoom:ClosedWorkItemStates` adds `module:state` values on top: a tenant pipeline's own final
+  stages, a module that declares none, or one that runs only in another pool (the catalog lists only the modules of the
+  pool NewsRoom runs in). If the catalog cannot be read, the setting is used alone.
+
+Every open item counts as one, whatever its size or due time. Post reviews are not work items, so they do not count.
 
 These events have no versions and may arrive late, twice or in any order, so each change is applied with the time it
 happened: the newest snapshot of a shift wins, the latest check-in and check-out are both kept, a work item keeps its
@@ -380,7 +390,7 @@ body of `POST /api/dynamicfields/fields`, then publish version 1
 | `NewsRoom:MaxProjectsPerApproval` | The most posts one approval makes (default 10) |
 | `NewsRoom:SectionTypeKey` | The Organization unit type a project's unit must have (default `section`; empty: any unit) |
 | `NewsRoom:DraftLeaseSeconds` | How long a request for a draft post counts as under way (default 90; keep it above the 30 seconds a call to Content may take) |
-| `NewsRoom:ClosedWorkItemStates` | The `module:state` values that are no longer open work (default `content:accepted,newsroom:Published,newsroom:Killed`). Add a tenant pipeline's own final stages |
+| `NewsRoom:ClosedWorkItemStates` | Extra `module:state` values that are no longer open work, on top of what each module declares closed (default `content:accepted,newsroom:Published,newsroom:Killed`). Add a tenant pipeline's own final stages |
 | `NewsRoom:StaleAttendanceHours` | How long after its planned end a shift still counts as running when nothing said it ended (default 12) |
 
 The calls carry the caller's access token and tenant, so **authors also need `dynamicfields.read`**, and **moderators
@@ -434,7 +444,8 @@ that the contents are accepted; the post may still be a draft that its owner has
 
 NewsRoom subscribes to `org.unit-moved.v1`, `content.post-state-changed.v1`, `content.post-categories-changed.v1`,
 `content.content-deleted.v1`, `content.content-archived.v1`, `shifts.published/updated/cancelled/checked-in/checked-out/ended/section-moved.v1`,
-every module's `work-item-assigned.v1` and `work-item-state-changed.v1`, and its own events (for the live boards).
+every module's `work-item-assigned.v1`, `work-item-state-changed.v1` and `work-item-removed.v1`, and its own events (for
+the live boards).
 
 ## Client
 

@@ -19,8 +19,9 @@ public sealed class NewsRoomOptions
     public int DraftLeaseSeconds { get; set; } = 90;
 
     /// <summary>
-    /// The work-item states that are no longer anyone's open work, as <c>module:state</c>, comma separated. Every other
-    /// state of every module counts toward its assignee's workload.
+    /// Work-item states that are no longer anyone's open work, as <c>module:state</c>, comma separated, on top of the states
+    /// each module declares closed in its manifest (read from the host's work-item type catalog). Add a tenant pipeline's own
+    /// final stages here, and those of a module that declares none or runs only in another pool.
     /// </summary>
     public string ClosedWorkItemStates { get; set; } = DefaultClosedWorkItemStates;
 

@@ -21,6 +21,7 @@ namespace soft.square.net.WebApi.Modules.NewsRoom.IntegrationTests.Workload;
 public sealed class WorkloadTests : IDisposable
 {
     private readonly ProjectScenario _world = new();
+    private readonly TestCatalog _catalog = TestCatalog.AsOnMain();
 
     public WorkloadTests()
     {
@@ -50,6 +51,7 @@ public sealed class WorkloadTests : IDisposable
             type.StartsWith("shifts.", StringComparison.Ordinal) ? new ShiftEventsHandler(projector)
             : WorkItemEvents.IsAssigned(type) ? new WorkItemAssignedHandler(projector)
             : WorkItemEvents.IsStateChanged(type) ? new WorkItemStateHandler(projector)
+            : WorkItemEvents.IsRemoved(type) ? new WorkItemRemovedHandler(projector)
             : new ContentRemovedHandler(projector);
         await handler.HandleAsync(envelope, Ct);
         await db.SaveChangesAsync(Ct);
@@ -71,8 +73,8 @@ public sealed class WorkloadTests : IDisposable
     private async Task<int[]> CountsAsync(params string[] users)
     {
         _world.User = "elsa";
-        var result = await _world.RequestAsync(r => new QueryWorkloadHandler(r.Workload,
-            Microsoft.Extensions.Options.Options.Create(_world.Options)).Handle(new QueryWorkloadQuery(users), Ct));
+        var result = await _world.RequestAsync(r => new QueryWorkloadHandler(r.Workload, _catalog.Source(_world.Options))
+            .Handle(new QueryWorkloadQuery(users), Ct));
         result.Value.Items.Select(i => i.UserId).ShouldBe(users.Distinct());
         return [.. result.Value.Items.Select(i => i.OpenItems)];
     }
@@ -81,7 +83,8 @@ public sealed class WorkloadTests : IDisposable
     {
         _world.User = user;
         return await _world.RequestAsync(r => new GetUnitWorkloadHandler(r.Workload, r.ProposalAccess, _world.Units,
-                Microsoft.Extensions.Options.Options.Create(_world.Options), _world.Clock, NullLogger<GetUnitWorkloadHandler>.Instance)
+                Microsoft.Extensions.Options.Options.Create(_world.Options), _catalog.Source(_world.Options), _world.Clock,
+                NullLogger<GetUnitWorkloadHandler>.Instance)
             .Handle(new GetUnitWorkloadQuery(unit), Ct));
     }
 
@@ -135,6 +138,71 @@ public sealed class WorkloadTests : IDisposable
         (await CountsAsync("amal")).ShouldBe([0]);
         (await Task.FromResult(new NewsRoomOptions().ClosedStateKeys()))
             .ShouldBe(["content:accepted", "newsroom:Published", "newsroom:Killed"]);
+    }
+
+    private Task ItemAsync(string module, string type, string id, string state, string user, DateTimeOffset at) =>
+        DeliverAsync(WorkItemEvents.Assigned(module), new WorkItemAssigned(
+            new WorkItemSnapshot(new WorkItemRef(module, type, id), "An item", state, WorkItemAssignee.User(user), null, null), null), at);
+
+    private Task RemovedAsync(string module, string type, string id, DateTimeOffset at) =>
+        DeliverAsync(WorkItemEvents.Removed(module), new WorkItemRemoved(new WorkItemRef(module, type, id)) { Reason = "unassigned" }, at);
+
+    [Fact]
+    public async Task WhatEachModuleDeclaresClosedIsNoLongerOpenWork()
+    {
+        // Finished work of modules the setting does not name: answered and cancelled decisions, a closed problem,
+        // a done reminder, a dismissed withdrawal.
+        await ItemAsync("elsa", "decision", "d1", "answered", "amal", At(9));
+        await ItemAsync("elsa", "decision", "d2", "cancelled", "amal", At(9));
+        await ItemAsync("elsa", "workflow-problem", "p1", "closed", "amal", At(9));
+        await ItemAsync("media", "rights-expired", "m1", "Done", "amal", At(9));
+        await ItemAsync("content", "asset-withdrawn", "w1", "dismissed", "amal", At(9));
+        // Their open ones still count.
+        await ItemAsync("elsa", "decision", "d3", "open", "amal", At(9));
+        await ItemAsync("content", "asset-withdrawn", "w2", "open", "amal", At(9));
+
+        (await CountsAsync("amal")).ShouldBe([2]);
+
+        // A state is closed only for the type that declares it: "closed" of another Elsa type is still open work.
+        await ItemAsync("elsa", "other", "o1", "closed", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([3]);
+    }
+
+    [Fact]
+    public async Task WithoutTheCatalogOnlyTheSettingClosesItems()
+    {
+        await ItemAsync("elsa", "decision", "d1", "answered", "amal", At(9));
+        await AssignedAsync(Guid.NewGuid(), "accepted", "amal", At(9));
+
+        _catalog.Missing = true;
+        (await CountsAsync("amal")).ShouldBe([1]);
+        _catalog.Missing = false;
+        _catalog.Down = true;
+        (await CountsAsync("amal")).ShouldBe([1]);
+        _catalog.Down = false;
+        (await CountsAsync("amal")).ShouldBe([0]);
+        // The setting still adds states a module does not declare (a tenant pipeline's own final stage).
+        await AssignedAsync(Guid.NewGuid(), "published-elsewhere", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([1]);
+        _world.Options.ClosedWorkItemStates = NewsRoomOptions.DefaultClosedWorkItemStates + ",content:published-elsewhere";
+        (await CountsAsync("amal")).ShouldBe([0]);
+    }
+
+    [Fact]
+    public async Task ARemovedItemIsNobodysWorkUntilItIsAssignedAgain()
+    {
+        await ItemAsync("elsa", "workflow-problem", "p1", "open", "amal", At(9));
+        await ItemAsync("elsa", "decision", "d1", "open", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([2]);
+
+        await RemovedAsync("elsa", "workflow-problem", "p1", At(10));
+        (await CountsAsync("amal")).ShouldBe([1]);
+
+        // Older news of it changes nothing; a newer assignment brings it back.
+        await ItemAsync("elsa", "workflow-problem", "p1", "open", "amal", At(9, 30));
+        (await CountsAsync("amal")).ShouldBe([1]);
+        await ItemAsync("elsa", "workflow-problem", "p1", "open", "basil", At(11));
+        (await CountsAsync("amal", "basil")).ShouldBe([1, 1]);
     }
 
     private (string Type, object Data, DateTimeOffset At)[] AShift() =>
@@ -245,8 +313,8 @@ public sealed class WorkloadTests : IDisposable
         (await UnitAsync(Sport, "desk")).IsSuccess.ShouldBeTrue();
         (await UnitAsync(Politics, "desk")).Status.ShouldBe(ResultStatus.Forbidden);
         (await UnitAsync(Guid.NewGuid())).Status.ShouldBe(ResultStatus.Invalid);
-        (await _world.RequestAsync(r => new QueryWorkloadHandler(r.Workload,
-            Microsoft.Extensions.Options.Options.Create(_world.Options)).Handle(new QueryWorkloadQuery([]), Ct)))
+        (await _world.RequestAsync(r => new QueryWorkloadHandler(r.Workload, _catalog.Source(_world.Options))
+            .Handle(new QueryWorkloadQuery([]), Ct)))
             .Status.ShouldBe(ResultStatus.Invalid);
     }
 
