@@ -73,6 +73,9 @@ public sealed class WorkloadStore(NewsRoomDbContext db) : IWorkloadStore
             var states = declared.States.ToList();
             items = items.Where(i => !(i.Module == module && i.Type == type && i.State != null && states.Contains(i.State)));
         }
+        // Types that are never work (notices), whatever their state.
+        foreach (var (module, type) in closed.NotWork())
+            items = items.Where(i => !(i.Module == module && i.Type == type));
 
         var counted = await items
             .GroupBy(i => i.AssigneeId!)

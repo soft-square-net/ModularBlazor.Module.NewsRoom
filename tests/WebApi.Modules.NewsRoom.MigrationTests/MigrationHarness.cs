@@ -464,6 +464,9 @@ public abstract class MigrationHarness
                 new DeclaredClosedStates(longName, "task", [new string('s', WorkItemRecord.StateMaxLength)])
             ]);
             (await store.OpenItemCountsAsync([user], declared, Ct)).ShouldBeEmpty();
+            // A type that is never work, whatever its state, translates too.
+            (await store.OpenItemCountsAsync([user], ClosedWorkItemStates.Of([], ["content:content", longName + ":task"]), Ct))
+                .ShouldBeEmpty();
 
             var shift = (await store.RunningShiftsAsync(units[^1], Now, Ct)).ShouldHaveSingleItem();
             shift.UnitPath.ShouldBe(path);
