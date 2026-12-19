@@ -169,6 +169,26 @@ public sealed class WorkloadTests : IDisposable
     }
 
     [Fact]
+    public async Task APostReviewCountsForItsReviewerUntilItLeavesReview()
+    {
+        // Content's content:post-review:{postId} (its "in-review" is open; done, returned and handed-back are closed).
+        _catalog.Declare("content", "post-review", "done", "returned", "handed-back");
+        await ItemAsync("content", "post-review", "12", "in-review", "amal", At(9));
+        await ItemAsync("content", "post-review", "13", "in-review", "amal", At(9));
+        (await CountsAsync("amal")).ShouldBe([2]);
+
+        // Returned to the author: closed, still under the reviewer who had it.
+        await DeliverAsync(WorkItemEvents.StateChanged("content"), new WorkItemStateChanged(
+            new WorkItemSnapshot(new WorkItemRef("content", "post-review", "12"), "A post", "returned", WorkItemAssignee.User("amal"), null,
+                null), "in-review"), At(10));
+        (await CountsAsync("amal")).ShouldBe([1]);
+
+        // Reviewed again later: the same item, assigned again, counts again.
+        await ItemAsync("content", "post-review", "12", "in-review", "amal", At(11));
+        (await CountsAsync("amal")).ShouldBe([2]);
+    }
+
+    [Fact]
     public async Task WithoutTheCatalogOnlyTheSettingClosesItems()
     {
         await ItemAsync("elsa", "decision", "d1", "answered", "amal", At(9));
