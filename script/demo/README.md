@@ -16,8 +16,8 @@ powershell -ExecutionPolicy Bypass -File .\demo.ps1 start
 | Command | What it does |
 | --- | --- |
 | `demo.ps1 start` | Starts the platform. The first run also builds, publishes Elsa Studio, installs the modules and seeds the data |
-| `demo.ps1 shift` | Puts the team on duty again and retakes the demo lock. Run it on the day of a demo: a shift lasts at most 24 hours |
-| `demo.ps1 shift-scenarios` | Adds the shift testing cases on the Economy desk: a shift handed over (with an absence and a handover note), a running one (late, left early, still expected), one the clock closes about ten minutes later, and tonight's draft from a template. See [WALKTHROUGH.md](WALKTHROUGH.md#shift-testing-on-the-economy-desk) |
+| `demo.ps1 shift` | Puts the team on duty again and retakes the demo lock. Run it on the day of a demo: a shift lasts at most 24 hours. The new shift ends where the desk's next planned one starts; when someone else's shift holds the desk's time now, the script says so and plans nothing |
+| `demo.ps1 shift-scenarios` | Adds the shift testing cases on the Economy and Sport desks: a shift handed over (with an absence and a handover note), a running one (late, left early, still expected), one the clock closes about ten minutes later, and a draft for the next free night from a template. Run again, it checks out its older shifts that have started and adds a fresh set. See [WALKTHROUGH.md](WALKTHROUGH.md#shift-testing-on-the-economy-and-sport-desks) |
 | `demo.ps1 unlock` | The tenant admin force-unlocks the seeded locked content, with a reason |
 | `demo.ps1 switch-off` / `switch-on` | Turns Content's workflow switch of tenant `acme` off or on |
 | `demo.ps1 stop` | Stops the platform. The data stays |
