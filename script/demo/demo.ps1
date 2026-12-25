@@ -1,7 +1,7 @@
 # NewsRoom walkthrough demo (DEVELOPMENT ONLY, local machine only).
 #   demo.ps1 start          start the platform; on the first run also build, install the modules and seed the demo data
 #   demo.ps1 shift          run on the day of a demo: puts the team on duty again (a shift lasts at most 24 hours)
-#   demo.ps1 shift-scenarios  adds shift testing cases on the Economy desk: handed over, running, closing, planned
+#   demo.ps1 shift-scenarios  adds shift testing cases on the Economy and Sport desks: handed over, running, closing, planned
 #   demo.ps1 unlock         the tenant admin force-unlocks the seeded locked content, with a reason
 #   demo.ps1 switch-off     turn Content's workflow switch off for acme (switch-on turns it on again)
 #   demo.ps1 stop           stop the platform and remove its containers (the data stays)
